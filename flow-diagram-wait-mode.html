@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wait-Mode Flow Diagram &mdash; repo-rocksmith-piano</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d1117;
+    --fg: #c9d1d9;
+    --sidebar-bg: #161b22;
+    --border: #30363d;
+    --subtitle: #484f58;
+    --anno: #8b949e;
+    --accent: #58a6ff;
+    --muted: #6e7681;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    display: flex;
+    overflow: hidden;
+  }
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 340px;
+    min-width: 340px;
+    height: 100vh;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px 16px 40px;
+  }
+  #sidebar h1 {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 2px;
+    color: #f0f6fc;
+  }
+  #sidebar .subhead {
+    font-size: 11.5px;
+    color: var(--anno);
+    margin-bottom: 14px;
+    line-height: 1.4;
+  }
+  .meta-box {
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 12px;
+    margin-bottom: 16px;
+    line-height: 1.6;
+  }
+  .meta-box .k { color: var(--muted); }
+  .meta-box .v { color: var(--fg); }
+  .meta-box .v code {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 11px;
+    color: #79c0ff;
+  }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--muted);
+    margin: 18px 0 8px;
+    font-weight: 600;
+  }
+  .filter-grid { display: flex; flex-direction: column; gap: 5px; }
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    padding: 2px 0;
+  }
+  .filter-row input { cursor: pointer; }
+  .swatch {
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    border: 1.5px solid;
+    flex-shrink: 0;
+  }
+  .swatch.line {
+    width: 18px; height: 0;
+    border-radius: 0;
+    border-top-width: 3px;
+    border-top-style: solid;
+  }
+  .filter-row .cnt { color: var(--muted); font-size: 10.5px; margin-left: auto; }
+
+  /* ---------- Step list ---------- */
+  #stepList { display: flex; flex-direction: column; gap: 4px; }
+  .step-item {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 7px 9px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    line-height: 1.35;
+    transition: background .12s, border-color .12s;
+    background: #0d1117;
+  }
+  .step-item:hover { background: #1c2230; border-color: #3d4757; }
+  .step-item.active { border-color: var(--accent); background: #17233b; }
+  .step-num {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #0d1117;
+    display: flex; align-items: center; justify-content: center;
+    margin-top: 1px;
+  }
+  .step-body .nm { font-weight: 600; color: #e6edf3; }
+  .step-body .ref {
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 10px;
+    color: var(--subtitle);
+    display: block;
+    margin-top: 1px;
+  }
+  .step-body .phase-tag {
+    font-size: 9.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+
+  .hint {
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.5;
+    margin-top: 14px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  .hint kbd {
+    font-family: "SF Mono", Menlo, monospace;
+    background: #21262d;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-size: 10px;
+    color: #c9d1d9;
+  }
+
+  /* ---------- Canvas ---------- */
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    height: 100vh;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 1px 1px, #1b212b 1px, transparent 0);
+    background-size: 26px 26px;
+  }
+  #svg { width: 100%; height: 100%; display: block; cursor: grab; }
+  #svg.panning { cursor: grabbing; }
+
+  .toolbar {
+    position: absolute;
+    top: 14px; right: 14px;
+    display: flex;
+    gap: 6px;
+    z-index: 5;
+  }
+  .toolbar button {
+    background: var(--sidebar-bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    width: 34px; height: 34px;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600;
+  }
+  .toolbar button:hover { background: #1f2630; border-color: #3d4757; }
+  .toolbar button.wide { width: auto; padding: 0 12px; font-size: 12px; }
+
+  .legend {
+    position: absolute;
+    bottom: 14px; left: 14px;
+    background: rgba(22,27,34,.92);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 10.5px;
+    z-index: 5;
+    max-width: 230px;
+  }
+  .legend .lg-title { color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; margin-bottom: 6px; font-size: 9.5px; }
+  .legend .lg-row { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+  .legend .lg-cols { display: flex; gap: 18px; }
+  .legend .lg-col { display: flex; flex-direction: column; }
+
+  /* ---------- SVG node text ---------- */
+  .node-label { fill: #0d1117; font-size: 12.5px; font-weight: 700; pointer-events: none; }
+  .node-sub { fill: #1d2230; font-family: "SF Mono", Menlo, monospace; font-size: 9.5px; pointer-events: none; opacity: .85; }
+  .node-badge-txt { fill: #ffffff; font-size: 10px; font-weight: 700; pointer-events: none; text-anchor: middle; }
+  .conn-label { fill: var(--anno); font-size: 9.5px; font-style: italic; pointer-events: none; }
+  .conn-anno { fill: #8b949e; font-size: 9px; font-style: italic; font-family: "SF Mono", Menlo, monospace; pointer-events: none; }
+  .node-rect { cursor: pointer; transition: filter .12s; }
+  .node-group.dim { opacity: .18; }
+  .conn.dim { opacity: .08; }
+  .node-group.highlight .node-rect { stroke-width: 3.5; filter: brightness(1.22); }
+  .phase-band { fill: #8b949e; font-size: 11px; font-weight: 700; letter-spacing: .08em; opacity: .55; }
+  .phase-line { stroke: #30363d; stroke-width: 1; stroke-dasharray: 3 4; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h1>Wait-Mode Flow</h1>
+  <div class="subhead">Chord-group construction + playhead advancement in &ldquo;Wait for correct notes&rdquo; mode &middot; <code style="font-family:Menlo,monospace;font-size:11px;color:#79c0ff">app.js</code></div>
+
+  <div class="meta-box">
+    <div><span class="k">Trigger:</span> <span class="v">Switch <code>#modeSelect</code> &rarr; <code>wait</code>, then a hardware MIDI note-on</span></div>
+    <div style="margin-top:6px"><span class="k">End State:</span> <span class="v">Full chord played &rarr; <code>waitGroupIndex</code> advances, <code>currentTime</code> snaps to next group</span></div>
+    <div style="margin-top:6px"><span class="k">Steps:</span> <span class="v">14 nodes &middot; 30 verified / 9 inferred</span></div>
+  </div>
+
+  <div class="section-title">Step Types</div>
+  <div class="filter-grid" id="typeFilters"></div>
+
+  <div class="section-title">Connection Types</div>
+  <div class="filter-grid" id="connFilters"></div>
+
+  <div class="section-title">Steps</div>
+  <div id="stepList"></div>
+
+  <div class="hint">
+    <kbd>&uarr;</kbd> <kbd>&darr;</kbd> step through &middot; <kbd>1</kbd>&ndash;<kbd>9</kbd> jump<br>
+    <kbd>+</kbd> <kbd>&minus;</kbd> <kbd>0</kbd> zoom / reset &middot; scroll to zoom<br>
+    drag canvas to pan &middot; click a node or step to highlight
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <div class="toolbar">
+    <button id="zoomIn" title="Zoom in">+</button>
+    <button id="zoomOut" title="Zoom out">&minus;</button>
+    <button id="zoomReset" class="wide" title="Reset view">Reset</button>
+  </div>
+  <svg id="svg"><g id="viewport"></g></svg>
+  <div class="legend">
+    <div class="lg-title">Legend</div>
+    <div class="lg-cols">
+      <div class="lg-col" id="legendNodes"></div>
+      <div class="lg-col" id="legendConns"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   THEME / TYPE DEFINITIONS
+   ============================================================ */
+const NODE_TYPES = {
+  trigger:  { fill: "#fef3c7", stroke: "#f59e0b", label: "trigger" },
+  method:   { fill: "#dbeafe", stroke: "#60a5fa", label: "method" },
+  service:  { fill: "#f3e8ff", stroke: "#a78bfa", label: "service" },
+  data:     { fill: "#fce7f3", stroke: "#f472b6", label: "data" },
+  event:    { fill: "#fee2e2", stroke: "#f87171", label: "event" },
+  external: { fill: "#d1fae5", stroke: "#34d399", label: "external" },
+  result:   { fill: "#e0e7ff", stroke: "#818cf8", label: "result" },
+};
+const CONN_TYPES = {
+  sync:   { color: "#3b82f6", dash: "",      label: "sync →" },
+  async:  { color: "#f97316", dash: "8,4",   label: "async ~~>" },
+  event:  { color: "#ef4444", dash: "4,4",   label: "event ⚡" },
+  data:   { color: "#10b981", dash: "6,3",   label: "data" },
+  return: { color: "#6b7280", dash: "2,4",   label: "return ←" },
+};
+
+/* ============================================================
+   NODES  (top-to-bottom; main column x~430, branches offset right)
+   Real file:line refs from pf-docs/02-code-flow-wait-mode.md
+   ============================================================ */
+const NW = 224, NH = 50;
+const nodes = [
+  // ---- Phase 1: Group construction ----
+  { id: 1,  type: "trigger",  x: 318, y: 60,
+    name: "Track selection / song load", ref: "app.js (rebuild entry)",
+    phase: "Phase 1 — Group construction",
+    desc: "Selected tracks change or a song loads, triggering a note-group rebuild." },
+  { id: 2,  type: "method",   x: 318, y: 168,
+    name: "rebuildPracticeNotes()", ref: "app.js:399-401",
+    phase: "Phase 1 — Group construction",
+    desc: "Sorts practiceNotes by startSec then pitch, builds chord groups, and positions the wait cursor." },
+  { id: 3,  type: "service",  x: 318, y: 276,
+    name: "buildChordGroups(notes)", ref: "app.js:407-428",
+    phase: "Phase 1 — Group construction",
+    desc: "Clusters notes within a 0.08s window into chord-group objects {time, notes[], pitches:Set, hitPitches:Set}." },
+  { id: 4,  type: "data",     x: 318, y: 384,
+    name: "app.groups = […]", ref: "app.js:46-54 (state)",
+    phase: "Phase 1 — Group construction",
+    desc: "Array of chord-group objects written to app state; the source of truth for wait scoring." },
+  { id: 5,  type: "service",  x: 318, y: 492,
+    name: "setWaitGroupForTime(t)", ref: "app.js:627-629",
+    phase: "Phase 1 — Group construction",
+    desc: "Finds the first group at/after t and at/after loopStart, normalized via nextGroupIndex." },
+  { id: 6,  type: "service",  x: 662, y: 492,
+    name: "nextGroupIndex(start)", ref: "app.js:631-652",
+    phase: "Phase 1 — Group construction",
+    desc: "Scans forward for the first in-bounds group [loopStart, loopEnd]; wraps to index 0 for continuous looping; returns -1 if none." },
+  { id: 7,  type: "result",   x: 318, y: 600,
+    name: "Groups ready, cursor set", ref: "app.waitGroupIndex",
+    phase: "Phase 1 — Group construction",
+    desc: "app.groups populated and app.waitGroupIndex points at the first in-bounds chord group." },
+
+  // ---- Phase 2: Entering wait mode (UI snap) ----
+  { id: 8,  type: "trigger",  x: 318, y: 736,
+    name: "#modeSelect change → \"wait\"", ref: "app.js:1097-1107",
+    phase: "Phase 2 — Mode-switch UI snap",
+    desc: "User switches the mode dropdown to wait; inline change listener stops playback and snaps the playhead." },
+  { id: 9,  type: "method",   x: 318, y: 844,
+    name: "stop()  +  snap playhead", ref: "app.js:1099-1106",
+    phase: "Phase 2 — Mode-switch UI snap",
+    desc: "stop() sets isPlaying=false; setWaitGroupForTime re-positions cursor; currentTime is snapped to group.time; updateNextLabel() refreshes the label." },
+
+  // ---- Phase 3: Live scoring + advancement ----
+  { id: 10, type: "event",    x: 318, y: 980,
+    name: "Hardware MIDI note-on", ref: "app.js:506 (bind), 518",
+    phase: "Phase 3 — Live scoring",
+    desc: "Web MIDI onmidimessage device callback — the live trigger for scoring." },
+  { id: 11, type: "method",   x: 318, y: 1088,
+    name: "handleMidiMessage(event)", ref: "app.js:518-530",
+    phase: "Phase 3 — Live scoring",
+    desc: "Decodes the 3 MIDI bytes; for note-on (0x90, velocity>0) calls scorePlayedNote(pitch, velocity)." },
+  { id: 12, type: "method",   x: 318, y: 1196,
+    name: "scorePlayedNote(pitch, vel)", ref: "app.js:532-541",
+    phase: "Phase 3 — Live scoring",
+    desc: "When mode === 'wait', short-circuits to scoreWaitMode(pitch) and returns; velocity is dropped." },
+  { id: 13, type: "service",  x: 318, y: 1304,
+    name: "scoreWaitMode(pitch)", ref: "app.js:574-609",
+    phase: "Phase 3 — Live scoring",
+    desc: "Reads current group, classifies the pitch, accumulates hits, and advances the cursor once the chord is complete." },
+
+  // Branch A: wrong note
+  { id: 14, type: "data",     x: 40,  y: 1450,
+    name: "Wrong note", ref: "app.js:580-585",
+    phase: "Phase 3 — branch: wrong",
+    desc: "pitch not in group.pitches: stats.wrong++, log \"Wrong; wanted …\", updateStats(), return early. Cursor/playhead do not move." },
+  // Branch B: newly-hit required pitch
+  { id: 15, type: "data",     x: 318, y: 1450,
+    name: "Newly-hit pitch", ref: "app.js:587-597",
+    phase: "Phase 3 — branch: newly-hit",
+    desc: "pitch wanted & not yet recorded: hitPitches.add(pitch), mark note.hit=true, stats.hits++, log \"Found\", pulseGuide. Re-press of a hit pitch is silently ignored." },
+  // Branch C: group complete -> advance
+  { id: 16, type: "result",   x: 636, y: 1450,
+    name: "Group complete → advance", ref: "app.js:599-605",
+    phase: "Phase 3 — branch: complete",
+    desc: "hitPitches.size >= pitches.size: waitGroupIndex = nextGroupIndex(idx+1), currentTime = max(loopStart, nextGroup.time). The ONLY playhead move in wait mode." },
+
+  // Supporting / contrast
+  { id: 17, type: "method",   x: 636, y: 1088,
+    name: "updateTransport(deltaMs)", ref: "app.js:712-715",
+    phase: "Phase 3 — contrast",
+    desc: "Per-frame transport driver. Returns immediately when mode === 'wait', so currentTime never auto-advances and markMisses never runs." },
+];
+
+/* ============================================================
+   CONNECTIONS
+   ============================================================ */
+const connections = [
+  // Phase 1
+  { from: 1,  to: 2,  type: "sync",   label: "rebuild",        anno: "" },
+  { from: 2,  to: 3,  type: "sync",   label: "buildChordGroups", anno: "notes[] sorted by startSec, pitch" },
+  { from: 3,  to: 4,  type: "data",   label: "",               anno: "{time, notes[], pitches:Set, hitPitches:Set}[]" },
+  { from: 4,  to: 5,  type: "sync",   label: "setWaitGroupForTime", anno: "currentTime" },
+  { from: 5,  to: 6,  type: "sync",   label: "nextGroupIndex", anno: "findIndex(group.time >= t)" },
+  { from: 6,  to: 5,  type: "return", label: "",               anno: "int index | -1" },
+  { from: 5,  to: 7,  type: "data",   label: "",               anno: "app.waitGroupIndex (int cursor)" },
+
+  // Phase 2
+  { from: 8,  to: 9,  type: "sync",   label: "change listener", anno: "" },
+  { from: 9,  to: 5,  type: "sync",   label: "setWaitGroupForTime", anno: "isPlaying=false; currentTime = group.time" },
+
+  // Phase 3
+  { from: 10, to: 11, type: "event",  label: "onmidimessage",  anno: "event.data = [status, data1, data2]" },
+  { from: 11, to: 12, type: "sync",   label: "scorePlayedNote", anno: "0x90 & velocity>0 → (pitch, velocity)" },
+  { from: 12, to: 13, type: "sync",   label: "scoreWaitMode",  anno: "mode === 'wait' (velocity dropped)" },
+
+  // 3 forks out of scoreWaitMode
+  { from: 13, to: 14, type: "sync",   label: "pitch ∉ pitches", anno: "wrong" },
+  { from: 13, to: 15, type: "sync",   label: "pitch ∈ pitches", anno: "found" },
+  { from: 15, to: 16, type: "sync",   label: "size >= pitches.size", anno: "complete?" },
+  { from: 16, to: 13, type: "return", label: "advance",        anno: "waitGroupIndex++, currentTime snaps" },
+
+  // contrast: per-frame no-op
+  { from: 11, to: 17, type: "async",  label: "per frame",      anno: "" },
+  { from: 17, to: 12, type: "return", label: "no auto-advance", anno: "mode === 'wait' → return" },
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const state = {
+  stepTypes: { trigger: true, method: true, service: true, data: true, event: true, external: true, result: true },
+  connTypes: { sync: true, async: true, event: true, data: true, return: true },
+  highlightedStep: null,
+  zoom: 1,
+  pan: { x: 40, y: 20 },
+};
+
+const nodeById = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+/* ============================================================
+   SVG HELPERS
+   ============================================================ */
+const SVGNS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("svg");
+const viewport = document.getElementById("viewport");
+
+function el(tag, attrs = {}, parent = null) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+/* arrow markers per connection type, plus highlighted variants */
+function buildDefs() {
+  const defs = el("defs", {}, viewport);
+  for (const [t, cfg] of Object.entries(CONN_TYPES)) {
+    const m = el("marker", {
+      id: "arrow-" + t, viewBox: "0 0 10 10", refX: "8.5", refY: "5",
+      markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse"
+    }, defs);
+    el("path", { d: "M0,0 L10,5 L0,10 z", fill: cfg.color }, m);
+  }
+}
+
+/* port helpers: bottom-center / top-center of a node */
+function bottomPort(n) { return { x: n.x + NW / 2, y: n.y + NH }; }
+function topPort(n)    { return { x: n.x + NW / 2, y: n.y }; }
+function leftPort(n)   { return { x: n.x, y: n.y + NH / 2 }; }
+function rightPort(n)  { return { x: n.x + NW, y: n.y + NH / 2 }; }
+
+/* choose sensible ports so beziers look like a top-to-bottom flow */
+function portsFor(from, to) {
+  const dx = (to.x + NW / 2) - (from.x + NW / 2);
+  const dy = to.y - from.y;
+  // mostly vertical, downward
+  if (dy >= -10 && Math.abs(dx) < NW * 1.1) {
+    return [bottomPort(from), topPort(to)];
+  }
+  // going up (returns / loops) -> use side ports
+  if (dy < -10) {
+    if (dx >= 0) return [rightPort(from), rightPort(to)];
+    return [leftPort(from), leftPort(to)];
+  }
+  // strong sideways branch
+  if (dx > 0) return [rightPort(from), topPort(to)];
+  return [leftPort(from), topPort(to)];
+}
+
+function bezier(p0, p1) {
+  const dy = Math.abs(p1.y - p0.y);
+  const dx = Math.abs(p1.x - p0.x);
+  // control offset scales with distance; vertical bias for top-to-bottom feel
+  const v = Math.max(40, dy * 0.45);
+  const h = Math.max(20, dx * 0.35);
+  // if endpoints are side ports (same y-ish) curve horizontally
+  const sideStart = (p0.x % NW === 0) || dx > dy;
+  let c0, c1;
+  if (sideStart && dx > dy) {
+    const sgnx = p1.x >= p0.x ? 1 : -1;
+    c0 = { x: p0.x + sgnx * h, y: p0.y };
+    c1 = { x: p1.x - sgnx * h, y: p1.y };
+  } else {
+    c0 = { x: p0.x, y: p0.y + v };
+    c1 = { x: p1.x, y: p1.y - v };
+  }
+  return `M ${p0.x},${p0.y} C ${c0.x},${c0.y} ${c1.x},${c1.y} ${p1.x},${p1.y}`;
+}
+
+/* ============================================================
+   RENDER DIAGRAM
+   ============================================================ */
+let connLayer, nodeLayer;
+
+function renderDiagram() {
+  viewport.innerHTML = "";
+  buildDefs();
+
+  // phase bands (background labels)
+  const bandLayer = el("g", {}, viewport);
+  const bands = [
+    { y: 30,   label: "PHASE 1 — GROUP CONSTRUCTION" },
+    { y: 706,  label: "PHASE 2 — ENTERING WAIT MODE (UI SNAP)" },
+    { y: 950,  label: "PHASE 3 — LIVE SCORING + ADVANCEMENT" },
+  ];
+  bands.forEach(b => {
+    el("text", { x: 36, y: b.y, class: "phase-band" }, bandLayer).textContent = b.label;
+    el("line", { x1: 30, y1: b.y + 10, x2: 900, y2: b.y + 10, class: "phase-line" }, bandLayer);
+  });
+
+  connLayer = el("g", {}, viewport);
+  nodeLayer = el("g", {}, viewport);
+
+  // ---- connections ----
+  connections.forEach((c, i) => {
+    const from = nodeById[c.from], to = nodeById[c.to];
+    const cfg = CONN_TYPES[c.type];
+    const [p0, p1] = portsFor(from, to);
+    const g = el("g", { class: "conn", "data-conn": i }, connLayer);
+
+    const visible = state.connTypes[c.type]
+      && state.stepTypes[from.type] && state.stepTypes[to.type];
+    if (!visible) g.classList.add("dim");
+
+    const path = el("path", {
+      d: bezier(p0, p1),
+      fill: "none",
+      stroke: cfg.color,
+      "stroke-width": "2",
+      "stroke-dasharray": cfg.dash,
+      "marker-end": "url(#arrow-" + c.type + ")",
+      opacity: c.type === "return" ? "0.85" : "1",
+    }, g);
+
+    // label at midpoint
+    const mx = (p0.x + p1.x) / 2;
+    const my = (p0.y + p1.y) / 2;
+    if (c.label) {
+      const t = el("text", { x: mx + 6, y: my - 2, class: "conn-label" }, g);
+      t.textContent = c.label;
+    }
+    // data annotation (brighter when an adjacent node is highlighted)
+    if (c.anno) {
+      const hot = state.highlightedStep === c.from || state.highlightedStep === c.to;
+      const t = el("text", {
+        x: mx + 6, y: my + (c.label ? 11 : 1),
+        class: "conn-anno",
+        opacity: hot ? "1" : "0.6",
+      }, g);
+      t.textContent = c.anno;
+      if (hot) t.setAttribute("font-weight", "600");
+    }
+  });
+
+  // ---- nodes ----
+  nodes.forEach(n => {
+    const cfg = NODE_TYPES[n.type];
+    const g = el("g", { class: "node-group", "data-node": n.id }, nodeLayer);
+    if (!state.stepTypes[n.type]) g.classList.add("dim");
+    if (state.highlightedStep === n.id) g.classList.add("highlight");
+
+    el("rect", {
+      x: n.x, y: n.y, width: NW, height: NH, rx: 9, ry: 9,
+      fill: cfg.fill, stroke: cfg.stroke, "stroke-width": "2",
+      class: "node-rect",
+    }, g);
+    // type top border accent
+    el("rect", {
+      x: n.x, y: n.y, width: NW, height: 4, rx: 2, ry: 2,
+      fill: cfg.stroke, "pointer-events": "none",
+    }, g);
+
+    // label + ref
+    el("text", { x: n.x + 14, y: n.y + 22, class: "node-label" }, g).textContent = n.name;
+    el("text", { x: n.x + 14, y: n.y + 38, class: "node-sub" }, g).textContent = n.ref;
+
+    // step-number badge (top-left circle)
+    el("circle", { cx: n.x, cy: n.y, r: 11, fill: cfg.stroke, stroke: "#0d1117", "stroke-width": "2" }, g);
+    el("text", { x: n.x, y: n.y + 3.5, class: "node-badge-txt" }, g).textContent = n.id;
+
+    g.addEventListener("click", (e) => { e.stopPropagation(); toggleHighlight(n.id); });
+  });
+
+  // canvas size to content
+  const maxX = Math.max(...nodes.map(n => n.x + NW)) + 80;
+  const maxY = Math.max(...nodes.map(n => n.y + NH)) + 80;
+  svg.setAttribute("viewBox", `0 0 ${Math.max(maxX, 940)} ${maxY}`);
+  applyTransform();
+}
+
+function applyTransform() {
+  viewport.setAttribute("transform",
+    `translate(${state.pan.x},${state.pan.y}) scale(${state.zoom})`);
+}
+
+/* ============================================================
+   STEP LIST (sidebar)
+   ============================================================ */
+function renderStepList() {
+  const list = document.getElementById("stepList");
+  list.innerHTML = "";
+  let lastPhase = null;
+  nodes.forEach(n => {
+    const cfg = NODE_TYPES[n.type];
+    const item = document.createElement("div");
+    item.className = "step-item" + (state.highlightedStep === n.id ? " active" : "");
+    item.dataset.node = n.id;
+    item.innerHTML =
+      `<div class="step-num" style="background:${cfg.stroke}">${n.id}</div>
+       <div class="step-body">
+         <span class="phase-tag">${n.phase}</span>
+         <div class="nm">${n.name}</div>
+         <span class="ref">${n.ref}</span>
+       </div>`;
+    item.addEventListener("click", () => toggleHighlight(n.id));
+    list.appendChild(item);
+  });
+}
+
+/* ============================================================
+   FILTERS
+   ============================================================ */
+function buildFilters() {
+  const typeWrap = document.getElementById("typeFilters");
+  const counts = {};
+  nodes.forEach(n => counts[n.type] = (counts[n.type] || 0) + 1);
+  for (const [t, cfg] of Object.entries(NODE_TYPES)) {
+    const row = document.createElement("label");
+    row.className = "filter-row";
+    row.innerHTML =
+      `<input type="checkbox" data-type="${t}" ${state.stepTypes[t] ? "checked" : ""}>
+       <span class="swatch" style="background:${cfg.fill};border-color:${cfg.stroke}"></span>
+       <span>${cfg.label}</span>
+       <span class="cnt">${counts[t] || 0}</span>`;
+    row.querySelector("input").addEventListener("change", (e) => {
+      state.stepTypes[t] = e.target.checked;
+      updateAll();
+    });
+    typeWrap.appendChild(row);
+  }
+
+  const connWrap = document.getElementById("connFilters");
+  const ccounts = {};
+  connections.forEach(c => ccounts[c.type] = (ccounts[c.type] || 0) + 1);
+  for (const [t, cfg] of Object.entries(CONN_TYPES)) {
+    const row = document.createElement("label");
+    row.className = "filter-row";
+    row.innerHTML =
+      `<input type="checkbox" data-conn="${t}" ${state.connTypes[t] ? "checked" : ""}>
+       <span class="swatch line" style="border-top-color:${cfg.color};border-top-style:${cfg.dash ? "dashed" : "solid"}"></span>
+       <span>${cfg.label}</span>
+       <span class="cnt">${ccounts[t] || 0}</span>`;
+    row.querySelector("input").addEventListener("change", (e) => {
+      state.connTypes[t] = e.target.checked;
+      updateAll();
+    });
+    connWrap.appendChild(row);
+  }
+}
+
+function buildLegend() {
+  const ln = document.getElementById("legendNodes");
+  for (const [t, cfg] of Object.entries(NODE_TYPES)) {
+    const r = document.createElement("div");
+    r.className = "lg-row";
+    r.innerHTML = `<span class="swatch" style="background:${cfg.fill};border-color:${cfg.stroke}"></span>${cfg.label}`;
+    ln.appendChild(r);
+  }
+  const lc = document.getElementById("legendConns");
+  for (const [t, cfg] of Object.entries(CONN_TYPES)) {
+    const r = document.createElement("div");
+    r.className = "lg-row";
+    r.innerHTML = `<span class="swatch line" style="border-top-color:${cfg.color};border-top-style:${cfg.dash ? "dashed" : "solid"}"></span>${cfg.label}`;
+    lc.appendChild(r);
+  }
+}
+
+/* ============================================================
+   HIGHLIGHT + NAV
+   ============================================================ */
+function toggleHighlight(id) {
+  state.highlightedStep = (state.highlightedStep === id) ? null : id;
+  updateAll();
+  if (state.highlightedStep !== null) centerOnNode(id);
+}
+
+function setHighlight(id) {
+  state.highlightedStep = id;
+  updateAll();
+  centerOnNode(id);
+}
+
+function centerOnNode(id) {
+  const n = nodeById[id];
+  if (!n) return;
+  const wrap = document.getElementById("canvas-wrap");
+  const vb = svg.viewBox.baseVal;
+  const scaleX = wrap.clientWidth / vb.width;
+  const scaleY = wrap.clientHeight / vb.height;
+  const baseScale = Math.min(scaleX, scaleY);
+  const cx = n.x + NW / 2, cy = n.y + NH / 2;
+  state.pan.x = wrap.clientWidth / 2 - cx * baseScale * state.zoom;
+  state.pan.y = wrap.clientHeight / 2 - cy * baseScale * state.zoom;
+  applyTransform();
+  // scroll sidebar step into view
+  const item = document.querySelector(`.step-item[data-node="${id}"]`);
+  if (item) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function stepBy(delta) {
+  const ids = nodes.map(n => n.id);
+  let idx = ids.indexOf(state.highlightedStep);
+  if (idx === -1) idx = delta > 0 ? -1 : ids.length;
+  idx = Math.max(0, Math.min(ids.length - 1, idx + delta));
+  setHighlight(ids[idx]);
+}
+
+/* ============================================================
+   ZOOM / PAN
+   ============================================================ */
+function setZoom(z, cx, cy) {
+  const wrap = document.getElementById("canvas-wrap");
+  cx = cx ?? wrap.clientWidth / 2;
+  cy = cy ?? wrap.clientHeight / 2;
+  const nz = Math.max(0.3, Math.min(3, z));
+  // zoom around point (cx,cy) in screen space
+  const wx = (cx - state.pan.x) / state.zoom;
+  const wy = (cy - state.pan.y) / state.zoom;
+  state.zoom = nz;
+  state.pan.x = cx - wx * nz;
+  state.pan.y = cy - wy * nz;
+  applyTransform();
+}
+
+document.getElementById("zoomIn").onclick  = () => setZoom(state.zoom * 1.2);
+document.getElementById("zoomOut").onclick = () => setZoom(state.zoom / 1.2);
+document.getElementById("zoomReset").onclick = () => {
+  state.zoom = 1; state.pan = { x: 40, y: 20 };
+  state.highlightedStep = null;
+  updateAll();
+};
+
+svg.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = svg.getBoundingClientRect();
+  setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1),
+          e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+
+// pan via drag on background
+let dragging = false, dragStart = null;
+svg.addEventListener("mousedown", (e) => {
+  if (e.target.closest(".node-group")) return; // node clicks handled separately
+  dragging = true;
+  dragStart = { x: e.clientX - state.pan.x, y: e.clientY - state.pan.y };
+  svg.classList.add("panning");
+});
+window.addEventListener("mousemove", (e) => {
+  if (!dragging) return;
+  state.pan.x = e.clientX - dragStart.x;
+  state.pan.y = e.clientY - dragStart.y;
+  applyTransform();
+});
+window.addEventListener("mouseup", () => { dragging = false; svg.classList.remove("panning"); });
+svg.addEventListener("click", (e) => {
+  // click empty background clears highlight
+  if (!e.target.closest(".node-group") && !dragging) {
+    if (state.highlightedStep !== null) { state.highlightedStep = null; updateAll(); }
+  }
+});
+
+/* ============================================================
+   KEYBOARD
+   ============================================================ */
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); stepBy(1); }
+  else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); stepBy(-1); }
+  else if (e.key >= "1" && e.key <= "9") { const id = parseInt(e.key, 10); if (nodeById[id]) setHighlight(id); }
+  else if (e.key === "+" || e.key === "=") { setZoom(state.zoom * 1.2); }
+  else if (e.key === "-" || e.key === "_") { setZoom(state.zoom / 1.2); }
+  else if (e.key === "0") { state.zoom = 1; state.pan = { x: 40, y: 20 }; applyTransform(); }
+  else if (e.key === "Escape") { state.highlightedStep = null; updateAll(); }
+});
+
+/* ============================================================
+   UPDATE / INIT
+   ============================================================ */
+function updateAll() {
+  renderDiagram();
+  renderStepList();
+}
+
+buildFilters();
+buildLegend();
+updateAll();
+</script>
+</body>
+</html>

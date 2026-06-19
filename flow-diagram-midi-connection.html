@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flow Diagram — midi-connection</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --fg: #c9d1d9;
+    --sidebar-bg: #161b22;
+    --border: #30363d;
+    --muted: #8b949e;
+    --subtitle: #484f58;
+    --accent: #58a6ff;
+    --panel: #1c2230;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 340px;
+    min-width: 340px;
+    height: 100vh;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px 16px 40px 16px;
+  }
+  #sidebar h1 {
+    font-size: 16px;
+    margin: 0 0 2px 0;
+    color: #fff;
+  }
+  #sidebar h1 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); }
+  #sidebar .sub { color: var(--muted); font-size: 11px; margin-bottom: 14px; }
+
+  .meta-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .meta-box .row { display: flex; gap: 6px; margin-bottom: 4px; }
+  .meta-box .row:last-child { margin-bottom: 0; }
+  .meta-box .k { color: var(--muted); min-width: 74px; }
+  .meta-box .v { color: var(--fg); }
+
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin: 18px 0 8px 0;
+    font-weight: 600;
+  }
+
+  .filter-grid { display: flex; flex-direction: column; gap: 5px; }
+  label.filter {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+    padding: 3px 4px;
+    border-radius: 4px;
+  }
+  label.filter:hover { background: rgba(255,255,255,0.04); }
+  label.filter input { accent-color: var(--accent); cursor: pointer; }
+  .swatch {
+    width: 12px; height: 12px; border-radius: 3px; flex: 0 0 auto;
+    border: 1.5px solid #000;
+  }
+  .swatch.line { height: 0; border-radius: 0; border: none; border-top-width: 3px; border-top-style: solid; width: 18px; }
+  .filter .cap { color: var(--fg); }
+  .filter .cnt { color: var(--subtitle); font-size: 10px; margin-left: auto; }
+
+  /* ---------- Step list ---------- */
+  ol#stepList { list-style: none; margin: 0; padding: 0; }
+  ol#stepList li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 7px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-bottom: 3px;
+    border: 1px solid transparent;
+  }
+  ol#stepList li:hover { background: rgba(255,255,255,0.05); }
+  ol#stepList li.active {
+    background: rgba(88,166,255,0.14);
+    border-color: rgba(88,166,255,0.5);
+  }
+  ol#stepList li .num {
+    flex: 0 0 auto;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700;
+    color: #0d1117;
+  }
+  ol#stepList li .body { min-width: 0; }
+  ol#stepList li .name { font-size: 12px; color: var(--fg); line-height: 1.3; }
+  ol#stepList li .ref { font-size: 10px; color: var(--subtitle); font-family: ui-monospace, Menlo, monospace; }
+  ol#stepList li.fail .name::after { content: " 🛑"; }
+
+  .hint { font-size: 10.5px; color: var(--subtitle); margin-top: 14px; line-height: 1.5; }
+  .hint kbd {
+    background: #21262d; border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: var(--fg);
+  }
+
+  /* ---------- Canvas ---------- */
+  #canvasWrap { position: relative; flex: 1; height: 100vh; overflow: hidden; }
+  #svgRoot { width: 100%; height: 100%; display: block; cursor: grab; background:
+      radial-gradient(circle at 1px 1px, rgba(255,255,255,0.04) 1px, transparent 0);
+      background-size: 26px 26px; }
+  #svgRoot.dragging { cursor: grabbing; }
+
+  /* zoom controls */
+  #zoomCtl {
+    position: absolute; top: 14px; right: 14px;
+    display: flex; gap: 6px; z-index: 5;
+  }
+  #zoomCtl button {
+    width: 34px; height: 34px;
+    background: var(--panel); color: var(--fg);
+    border: 1px solid var(--border); border-radius: 8px;
+    font-size: 16px; cursor: pointer; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #zoomCtl button:hover { background: #283041; border-color: var(--accent); }
+  #zoomLabel {
+    position: absolute; top: 14px; left: 14px; z-index: 5;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 10px; font-size: 11px; color: var(--muted);
+    font-family: ui-monospace, Menlo, monospace;
+  }
+
+  /* Legend */
+  #legend {
+    position: absolute; bottom: 14px; left: 14px; z-index: 5;
+    background: rgba(28,34,48,0.92); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; font-size: 10.5px;
+    max-width: 220px;
+  }
+  #legend .lt { color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-size: 9.5px; margin-bottom: 6px; font-weight: 600; }
+  #legend .lrow { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
+  #legend .lrow:last-child { margin-bottom: 0; }
+
+  /* SVG node text */
+  text { pointer-events: none; }
+  .node-rect { cursor: pointer; transition: filter .12s; }
+  .node-label { font-size: 12px; font-weight: 600; fill: #0d1117; }
+  .node-sub { font-size: 9.5px; fill: var(--subtitle); font-family: ui-monospace, Menlo, monospace; }
+  .node-badge-text { font-size: 10px; font-weight: 700; fill: #0d1117; }
+  .conn-label { font-size: 9.5px; fill: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .data-annot { font-size: 9px; fill: #8b949e; font-style: italic; }
+  .node-dim { opacity: 0.18; }
+  .conn-dim { opacity: 0.08; }
+  .node-highlight .node-rect { stroke-width: 3.5; filter: brightness(1.22) drop-shadow(0 0 8px rgba(88,166,255,.6)); }
+</style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>Flow: <span class="mono">midi-connection</span></h1>
+    <div class="sub">repo-rocksmith-piano · interactive code-flow diagram</div>
+
+    <div class="meta-box">
+      <div class="row"><span class="k">Trigger</span><span class="v">Click <code>#connectMidiButton</code></span></div>
+      <div class="row"><span class="k">End State</span><span class="v"><code>onmidimessage = handleMidiMessage</code> bound; pill "Listening: …"</span></div>
+      <div class="row"><span class="k">Steps</span><span class="v">12 nodes · 38 verified refs</span></div>
+      <div class="row"><span class="k">Branches</span><span class="v">3 failure forks (A/B/C)</span></div>
+    </div>
+
+    <div class="section-title">Step Types</div>
+    <div class="filter-grid" id="typeFilters"></div>
+
+    <div class="section-title">Connection Types</div>
+    <div class="filter-grid" id="connFilters"></div>
+
+    <div class="section-title">Steps</div>
+    <ol id="stepList"></ol>
+
+    <div class="hint">
+      <kbd>↑</kbd>/<kbd>↓</kbd> step through · <kbd>1</kbd>–<kbd>9</kbd> jump<br/>
+      Click a node or step to highlight · drag canvas to pan · wheel / <kbd>+</kbd> <kbd>−</kbd> to zoom
+    </div>
+  </aside>
+
+  <div id="canvasWrap">
+    <div id="zoomLabel">100%</div>
+    <div id="zoomCtl">
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="zoomReset" title="Reset view">⊙</button>
+      <button id="zoomIn" title="Zoom in">+</button>
+    </div>
+    <svg id="svgRoot" xmlns="http://www.w3.org/2000/svg">
+      <defs id="svgDefs"></defs>
+      <g id="viewport">
+        <g id="connLayer"></g>
+        <g id="nodeLayer"></g>
+      </g>
+    </svg>
+    <div id="legend">
+      <div class="lt">Connection types</div>
+      <div id="legendRows"></div>
+    </div>
+  </div>
+
+<script>
+/* ============================================================
+   FLOW DATA — derived ONLY from verified steps in
+   pf-docs/02-code-flow-midi-connection.md
+   ============================================================ */
+
+const NODE_TYPES = {
+  trigger:  { fill: "#fef3c7", stroke: "#f59e0b", label: "Trigger" },
+  method:   { fill: "#dbeafe", stroke: "#60a5fa", label: "Method" },
+  service:  { fill: "#f3e8ff", stroke: "#a78bfa", label: "Service" },
+  data:     { fill: "#fce7f3", stroke: "#f472b6", label: "Data / State" },
+  event:    { fill: "#fee2e2", stroke: "#f87171", label: "Event / Callback" },
+  external: { fill: "#d1fae5", stroke: "#34d399", label: "External / Async" },
+  result:   { fill: "#e0e7ff", stroke: "#818cf8", label: "Result / End" },
+};
+
+const CONN_TYPES = {
+  sync:   { color: "#3b82f6", dash: "0",    label: "sync →" },
+  async:  { color: "#f97316", dash: "8,4",  label: "async ~~>" },
+  event:  { color: "#ef4444", dash: "4,4",  label: "event ⚡" },
+  data:   { color: "#10b981", dash: "6,3",  label: "data" },
+  return: { color: "#6b7280", dash: "2,4",  label: "return ←" },
+};
+
+const NODE_W = 220, NODE_H = 50;
+
+/* nodes: x,y are the CENTER of the node */
+const NODES = [
+  { id: 1,  type: "trigger",  x: 380, y: 60,
+    name: '#connectMidiButton click', ref: "app.js:1083",
+    annot: "DOM click → connectMidi()" },
+
+  { id: 2,  type: "method",   x: 380, y: 175,
+    name: "connectMidi()", ref: "app.js:457",
+    annot: "async; reads navigator, mutates app" },
+
+  { id: 3,  type: "result",   x: 720, y: 130, fail: true, forkLabel: "FAIL A",
+    name: "🛑 No Web MIDI support", ref: "app.js:458-461",
+    annot: "!navigator.requestMIDIAccess → warn pill, return; app.midiAccess stays null" },
+
+  { id: 4,  type: "external", x: 380, y: 300,
+    name: "await requestMIDIAccess({sysex:false})", ref: "app.js:464",
+    annot: "Promise<MIDIAccess>; non-SysEx, permission-gated" },
+
+  { id: 5,  type: "result",   x: 720, y: 270, fail: true, forkLabel: "FAIL B",
+    name: "🛑 MIDI blocked (catch)", ref: "app.js:468-470",
+    annot: "Promise rejected (denied/error) → pill 'MIDI blocked: <msg>'; midiAccess null" },
+
+  { id: 6,  type: "event",    x: 720, y: 380,
+    name: "onstatechange = refreshMidiInputs", ref: "app.js:465",
+    annot: "Hotplug hook ⚡ — re-runs Step 7 on connect/disconnect" },
+
+  { id: 7,  type: "method",   x: 380, y: 440,
+    name: "refreshMidiInputs()", ref: "app.js:473",
+    annot: "clears <select>; reads midiAccess + selectedInputId" },
+
+  { id: 8,  type: "result",   x: 720, y: 510, fail: true, forkLabel: "FAIL C",
+    name: "🛑 No MIDI inputs found", ref: "app.js:482-486",
+    annot: "inputs.length === 0 → 'No MIDI inputs found' option + warn; return (no bind)" },
+
+  { id: 9,  type: "data",     x: 380, y: 575,
+    name: "Enumerate inputs · populate <select>", ref: "app.js:481-496",
+    annot: "inputs = [...inputs.values()]; default selectedInputId = inputs[0].id" },
+
+  { id: 10, type: "method",   x: 380, y: 695,
+    name: "attachSelectedMidiInput()", ref: "app.js:500",
+    annot: "guard: return if midiAccess null (app.js:501-503)" },
+
+  { id: 11, type: "data",     x: 380, y: 810,
+    name: "Bind onmidimessage to selected", ref: "app.js:505-507",
+    annot: "per input: id===selectedInputId ? handleMidiMessage : null (all others nulled)" },
+
+  { id: 12, type: "result",   x: 380, y: 925,
+    name: "END → handleMidiMessage()", ref: "app.js:518",
+    annot: "key press fires onmidimessage → handoff to note-scoring flow" },
+];
+
+/* connections: from → to (node ids), type, label */
+const CONNS = [
+  { from: 1,  to: 2,  type: "sync",  label: "connectMidi()" },
+  { from: 2,  to: 3,  type: "sync",  label: "feature-detect fails" },
+  { from: 2,  to: 4,  type: "async", label: "await ~~>" },
+  { from: 4,  to: 5,  type: "event", label: "rejected ✗" },
+  { from: 2,  to: 6,  type: "event", label: "bind ⚡" },
+  { from: 4,  to: 7,  type: "sync",  label: "refreshMidiInputs()" },
+  { from: 6,  to: 7,  type: "event", label: "statechange ⚡" },
+  { from: 7,  to: 8,  type: "sync",  label: "no inputs" },
+  { from: 7,  to: 9,  type: "data",  label: "inputs.values()" },
+  { from: 9,  to: 10, type: "sync",  label: "attachSelected…()" },
+  { from: 10, to: 11, type: "data",  label: "for each input" },
+  { from: 11, to: 12, type: "event", label: "⚡ onmidimessage" },
+];
+
+/* sidebar step list mirrors the doc's narrative order (incl. alt re-entry notes) */
+const STEP_LIST = [
+  { node: 1,  title: "Trigger — Connect MIDI click", ref: "app.js:1083" },
+  { node: 2,  title: "connectMidi() entry point",    ref: "app.js:457-471" },
+  { node: 3,  title: "FAIL A — no Web MIDI support",  ref: "app.js:458-461", fail: true },
+  { node: 4,  title: "await requestMIDIAccess",       ref: "app.js:464" },
+  { node: 5,  title: "FAIL B — permission/error catch", ref: "app.js:468-470", fail: true },
+  { node: 6,  title: "onstatechange hotplug hook",    ref: "app.js:465" },
+  { node: 7,  title: "refreshMidiInputs() enumerate", ref: "app.js:473-498" },
+  { node: 8,  title: "FAIL C — no inputs found",      ref: "app.js:482-486", fail: true },
+  { node: 9,  title: "Populate <select> + default",   ref: "app.js:481-496" },
+  { node: 10, title: "attachSelectedMidiInput()",     ref: "app.js:500-511" },
+  { node: 11, title: "Bind listener to selected",     ref: "app.js:505-507" },
+  { node: 12, title: "END → handleMidiMessage",       ref: "app.js:518" },
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const state = {
+  stepTypes: { trigger: true, method: true, service: true, data: true, event: true, external: true, result: true },
+  connTypes: { sync: true, async: true, event: true, data: true, return: true },
+  highlightedStep: null,
+  zoom: 1,
+  pan: { x: 40, y: 20 },
+};
+
+const nodeById = Object.fromEntries(NODES.map(n => [n.id, n]));
+
+/* ============================================================
+   SVG helpers
+   ============================================================ */
+const SVGNS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}) => {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+};
+
+function buildDefs() {
+  const defs = document.getElementById("svgDefs");
+  defs.innerHTML = "";
+  for (const [type, c] of Object.entries(CONN_TYPES)) {
+    const m = el("marker", {
+      id: "arrow-" + type, viewBox: "0 0 10 10", refX: "9", refY: "5",
+      markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse",
+    });
+    m.appendChild(el("path", { d: "M0,0 L10,5 L0,10 z", fill: c.color }));
+    defs.appendChild(m);
+  }
+}
+
+/* bezier between two node rectangles, anchored on the appropriate edges */
+function connPath(a, b) {
+  // determine anchor: top-to-bottom main flow, or fork to the right
+  const dx = b.x - a.x, dy = b.y - a.y;
+  let sx, sy, ex, ey, c1x, c1y, c2x, c2y;
+  if (Math.abs(dx) > 90 && b.x > a.x) {
+    // fork to the right: leave from right edge, enter from left edge
+    sx = a.x + NODE_W / 2; sy = a.y;
+    ex = b.x - NODE_W / 2; ey = b.y;
+    const mid = (sx + ex) / 2;
+    c1x = mid; c1y = sy; c2x = mid; c2y = ey;
+  } else if (Math.abs(dx) > 90 && b.x < a.x) {
+    // merge back from right column to main: leave left edge, enter right edge
+    sx = a.x - NODE_W / 2; sy = a.y;
+    ex = b.x + NODE_W / 2; ey = b.y;
+    const mid = (sx + ex) / 2;
+    c1x = mid; c1y = sy; c2x = mid; c2y = ey;
+  } else {
+    // vertical main flow: bottom of a → top of b
+    sx = a.x; sy = a.y + NODE_H / 2;
+    ex = b.x; ey = b.y - NODE_H / 2;
+    const midY = (sy + ey) / 2;
+    c1x = sx; c1y = midY; c2x = ex; c2y = midY;
+  }
+  return { d: `M${sx},${sy} C${c1x},${c1y} ${c2x},${c2y} ${ex},${ey}`,
+           mx: (sx + ex) / 2, my: (sy + ey) / 2 };
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function renderDiagram() {
+  const connLayer = document.getElementById("connLayer");
+  const nodeLayer = document.getElementById("nodeLayer");
+  connLayer.innerHTML = "";
+  nodeLayer.innerHTML = "";
+
+  const hl = state.highlightedStep;
+
+  // connections first (behind nodes)
+  for (const conn of CONNS) {
+    const a = nodeById[conn.from], b = nodeById[conn.to];
+    const typeOn = state.connTypes[conn.type] && state.stepTypes[a.type] && state.stepTypes[b.type];
+    const c = CONN_TYPES[conn.type];
+    const { d, mx, my } = connPath(a, b);
+    const g = el("g");
+    if (!typeOn) g.setAttribute("class", "conn-dim");
+    else if (hl && hl !== conn.from && hl !== conn.to) g.setAttribute("class", "conn-dim");
+
+    const path = el("path", {
+      d, fill: "none", stroke: c.color, "stroke-width": "2",
+      "stroke-dasharray": c.dash, "marker-end": "url(#arrow-" + conn.type + ")",
+    });
+    g.appendChild(path);
+
+    if (conn.label) {
+      const lbl = el("text", { x: mx, y: my - 4, "text-anchor": "middle", class: "conn-label" });
+      lbl.textContent = conn.label;
+      // backing rect for legibility
+      const bw = conn.label.length * 6 + 8;
+      const bg = el("rect", { x: mx - bw / 2, y: my - 14, width: bw, height: 13,
+        rx: 3, fill: "#0d1117", opacity: "0.78" });
+      g.appendChild(bg);
+      g.appendChild(lbl);
+    }
+    connLayer.appendChild(g);
+  }
+
+  // nodes
+  for (const n of NODES) {
+    const t = NODE_TYPES[n.type];
+    const on = state.stepTypes[n.type];
+    const isHl = hl === n.id;
+    const g = el("g", { transform: `translate(${n.x - NODE_W / 2},${n.y - NODE_H / 2})` });
+    let cls = "";
+    if (!on) cls = "node-dim";
+    else if (hl && !isHl) cls = "node-dim";
+    if (isHl) cls += " node-highlight";
+    if (cls) g.setAttribute("class", cls.trim());
+    g.style.cursor = "pointer";
+    g.addEventListener("click", (e) => { e.stopPropagation(); toggleHighlight(n.id); });
+
+    // fork failure nodes get a dashed border to read as distinct terminators
+    const rect = el("rect", {
+      class: "node-rect", x: 0, y: 0, width: NODE_W, height: NODE_H,
+      rx: n.fail ? 4 : 10, fill: t.fill, stroke: t.stroke,
+      "stroke-width": n.fail ? "2.5" : "2",
+      "stroke-dasharray": n.fail ? "6,3" : "0",
+    });
+    g.appendChild(rect);
+
+    // type indicator: colored top border
+    g.appendChild(el("rect", { x: 0, y: 0, width: NODE_W, height: 4,
+      rx: 2, fill: t.stroke }));
+
+    // step badge (top-left circle)
+    g.appendChild(el("circle", { cx: 14, cy: 14, r: 10, fill: "#0d1117", stroke: t.stroke, "stroke-width": "1.5" }));
+    const badge = el("text", { x: 14, y: 18, "text-anchor": "middle",
+      "font-size": "11", "font-weight": "700", fill: "#fff" });
+    badge.textContent = n.id;
+    g.appendChild(badge);
+
+    // fork tag for failure branches
+    if (n.forkLabel) {
+      const tag = el("text", { x: NODE_W - 8, y: 16, "text-anchor": "end",
+        "font-size": "9", "font-weight": "700", fill: t.stroke,
+        "font-family": "ui-monospace, Menlo, monospace" });
+      tag.textContent = "⑂ " + n.forkLabel;
+      g.appendChild(tag);
+    }
+
+    // labels
+    const label = el("text", { x: 30, y: 24, class: "node-label" });
+    label.textContent = truncate(n.name, 30);
+    g.appendChild(label);
+
+    const sub = el("text", { x: 30, y: 39, class: "node-sub" });
+    sub.textContent = n.ref;
+    g.appendChild(sub);
+
+    // data annotation (more prominent when highlighted)
+    if (n.annot) {
+      const ann = el("text", { x: NODE_W / 2, y: NODE_H + 13, "text-anchor": "middle",
+        class: "data-annot" });
+      ann.textContent = truncate(n.annot, isHl ? 60 : 46);
+      if (isHl) { ann.setAttribute("fill", "#c9d1d9"); ann.setAttribute("font-size", "10"); }
+      g.appendChild(ann);
+    }
+
+    nodeLayer.appendChild(g);
+  }
+
+  applyTransform();
+}
+
+function truncate(s, n) { return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+
+function applyTransform() {
+  document.getElementById("viewport").setAttribute(
+    "transform", `translate(${state.pan.x},${state.pan.y}) scale(${state.zoom})`);
+  document.getElementById("zoomLabel").textContent = Math.round(state.zoom * 100) + "%";
+}
+
+/* ============================================================
+   STEP LIST
+   ============================================================ */
+function renderStepList() {
+  const ol = document.getElementById("stepList");
+  ol.innerHTML = "";
+  for (const s of STEP_LIST) {
+    const n = nodeById[s.node];
+    const t = NODE_TYPES[n.type];
+    const li = document.createElement("li");
+    if (state.highlightedStep === s.node) li.classList.add("active");
+    if (s.fail) li.classList.add("fail");
+    li.innerHTML =
+      `<span class="num" style="background:${t.stroke}">${s.node}</span>` +
+      `<span class="body"><span class="name">${escapeHtml(s.title)}</span>` +
+      `<span class="ref">${escapeHtml(s.ref)}</span></span>`;
+    li.addEventListener("click", () => toggleHighlight(s.node));
+    ol.appendChild(li);
+  }
+}
+function escapeHtml(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+
+/* ============================================================
+   FILTERS / LEGEND
+   ============================================================ */
+function buildFilters() {
+  const tf = document.getElementById("typeFilters");
+  const counts = {};
+  NODES.forEach(n => counts[n.type] = (counts[n.type] || 0) + 1);
+  for (const [type, t] of Object.entries(NODE_TYPES)) {
+    const c = counts[type] || 0;
+    const lab = document.createElement("label");
+    lab.className = "filter";
+    lab.innerHTML =
+      `<input type="checkbox" ${state.stepTypes[type] ? "checked" : ""} data-type="${type}"/>` +
+      `<span class="swatch" style="background:${t.fill};border-color:${t.stroke}"></span>` +
+      `<span class="cap">${t.label}</span><span class="cnt">${c}</span>`;
+    lab.querySelector("input").addEventListener("change", e => {
+      state.stepTypes[type] = e.target.checked; updateAll();
+    });
+    if (c === 0) lab.style.opacity = "0.4";
+    tf.appendChild(lab);
+  }
+
+  const cf = document.getElementById("connFilters");
+  const ccounts = {};
+  CONNS.forEach(c => ccounts[c.type] = (ccounts[c.type] || 0) + 1);
+  for (const [type, c] of Object.entries(CONN_TYPES)) {
+    const n = ccounts[type] || 0;
+    const lab = document.createElement("label");
+    lab.className = "filter";
+    lab.innerHTML =
+      `<input type="checkbox" ${state.connTypes[type] ? "checked" : ""} data-conn="${type}"/>` +
+      `<span class="swatch line" style="border-top-color:${c.color};border-top-style:${c.dash==='0'?'solid':'dashed'}"></span>` +
+      `<span class="cap">${c.label}</span><span class="cnt">${n}</span>`;
+    lab.querySelector("input").addEventListener("change", e => {
+      state.connTypes[type] = e.target.checked; updateAll();
+    });
+    if (n === 0) lab.style.opacity = "0.4";
+    cf.appendChild(lab);
+  }
+
+  const lg = document.getElementById("legendRows");
+  for (const [type, c] of Object.entries(CONN_TYPES)) {
+    const row = document.createElement("div");
+    row.className = "lrow";
+    row.innerHTML =
+      `<span class="swatch line" style="border-top-color:${c.color};border-top-style:${c.dash==='0'?'solid':'dashed'};width:22px"></span>` +
+      `<span>${c.label}</span>`;
+    lg.appendChild(row);
+  }
+}
+
+/* ============================================================
+   HIGHLIGHT + NAV
+   ============================================================ */
+function toggleHighlight(id) {
+  state.highlightedStep = (state.highlightedStep === id) ? null : id;
+  updateAll();
+  if (state.highlightedStep) scrollToNode(id);
+}
+
+function scrollToNode(id) {
+  const n = nodeById[id];
+  const wrap = document.getElementById("canvasWrap");
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  // center the node in the viewport at current zoom
+  state.pan.x = w / 2 - n.x * state.zoom;
+  state.pan.y = h / 2 - n.y * state.zoom;
+  applyTransform();
+}
+
+function stepSeq(dir) {
+  const ids = STEP_LIST.map(s => s.node);
+  if (state.highlightedStep == null) {
+    state.highlightedStep = dir > 0 ? ids[0] : ids[ids.length - 1];
+  } else {
+    let i = ids.indexOf(state.highlightedStep);
+    i = (i + dir + ids.length) % ids.length;
+    state.highlightedStep = ids[i];
+  }
+  updateAll();
+  scrollToNode(state.highlightedStep);
+}
+
+/* ============================================================
+   ZOOM / PAN
+   ============================================================ */
+function setZoom(z, cx, cy) {
+  const wrap = document.getElementById("canvasWrap");
+  cx = cx ?? wrap.clientWidth / 2;
+  cy = cy ?? wrap.clientHeight / 2;
+  const newZoom = Math.min(2.6, Math.max(0.3, z));
+  // keep point under cursor stable
+  const wx = (cx - state.pan.x) / state.zoom;
+  const wy = (cy - state.pan.y) / state.zoom;
+  state.zoom = newZoom;
+  state.pan.x = cx - wx * state.zoom;
+  state.pan.y = cy - wy * state.zoom;
+  applyTransform();
+}
+
+function resetView() {
+  state.zoom = 1;
+  state.pan = { x: 40, y: 20 };
+  state.highlightedStep = null;
+  updateAll();
+}
+
+function initInteractions() {
+  const svg = document.getElementById("svgRoot");
+
+  document.getElementById("zoomIn").onclick = () => setZoom(state.zoom * 1.2);
+  document.getElementById("zoomOut").onclick = () => setZoom(state.zoom / 1.2);
+  document.getElementById("zoomReset").onclick = resetView;
+
+  svg.addEventListener("wheel", e => {
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 0.9), e.clientX - rect.left, e.clientY - rect.top);
+  }, { passive: false });
+
+  // pan via drag on background
+  let dragging = false, last = null;
+  svg.addEventListener("mousedown", e => {
+    dragging = true; last = { x: e.clientX, y: e.clientY }; svg.classList.add("dragging");
+  });
+  window.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    state.pan.x += e.clientX - last.x;
+    state.pan.y += e.clientY - last.y;
+    last = { x: e.clientX, y: e.clientY };
+    applyTransform();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; svg.classList.remove("dragging"); });
+
+  // click empty background clears highlight
+  svg.addEventListener("click", e => {
+    if (e.target === svg || e.target.id === "viewport") {
+      if (state.highlightedStep !== null) { state.highlightedStep = null; updateAll(); }
+    }
+  });
+
+  // keyboard
+  window.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); stepSeq(1); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); stepSeq(-1); }
+    else if (e.key >= "1" && e.key <= "9") {
+      const id = parseInt(e.key, 10);
+      if (nodeById[id]) { state.highlightedStep = id; updateAll(); scrollToNode(id); }
+    }
+    else if (e.key === "0") {
+      // 0 jumps to step 10 (END is 12, but allow 0→10 for convenience)
+      if (nodeById[10]) { state.highlightedStep = 10; updateAll(); scrollToNode(10); }
+    }
+    else if (e.key === "+" || e.key === "=") setZoom(state.zoom * 1.15);
+    else if (e.key === "-" || e.key === "_") setZoom(state.zoom / 1.15);
+    else if (e.key === "Escape") { state.highlightedStep = null; updateAll(); }
+  });
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+function updateAll() {
+  renderDiagram();
+  renderStepList();
+}
+
+buildDefs();
+buildFilters();
+initInteractions();
+updateAll();
+</script>
+</body>
+</html>

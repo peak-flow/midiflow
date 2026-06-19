@@ -1,0 +1,19 @@
+# Sample MIDI files without distribution rights (copyrighted)
+samples/raiders.mid
+samples/Rollinginthedeep.mid
+samples/SetFiretotheRain.mid
+
+# Vendored tooling, installed separately — not part of the app
+.pf-agent-system-mapper/
+
+# Local scratch / verification artifacts
+.playwright-mcp/
+ember-after.png
+ember-theme-verify.png
+ember-white-keys.png
+
+# Transient mapping-pipeline state
+pf-docs/MAP-FULL-PROGRESS.md
+
+# OS cruft
+.DS_Store

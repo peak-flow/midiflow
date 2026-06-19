@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Trainer — Look &amp; Feel Playground</title>
+<style>
+  :root {
+    --ui-bg: #0c0e12;
+    --ui-panel: #14171d;
+    --ui-panel-2: #1b1f27;
+    --ui-line: #2b313b;
+    --ui-text: #e8ebf0;
+    --ui-muted: #9aa3b2;
+    --ui-accent: #e9c46a;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --sys: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-family: var(--sys);
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ---------- Controls column ---------- */
+  .controls {
+    border-right: 1px solid var(--ui-line);
+    background: var(--ui-panel);
+    overflow-y: auto;
+    padding: 16px 16px 40px;
+  }
+  .controls::-webkit-scrollbar { width: 10px; }
+  .controls::-webkit-scrollbar-thumb { background: #262b34; border-radius: 6px; }
+  .title { margin: 4px 0 2px; font-size: 15px; font-weight: 650; }
+  .subtitle { margin: 0 0 16px; font-size: 12px; color: var(--ui-muted); line-height: 1.5; }
+
+  .group { margin-bottom: 18px; }
+  .group > h3 {
+    margin: 0 0 9px;
+    font-size: 10.5px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ui-muted);
+  }
+
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .preset {
+    border: 1px solid var(--ui-line);
+    background: var(--ui-panel-2);
+    color: var(--ui-text);
+    border-radius: 7px;
+    padding: 8px 9px;
+    cursor: pointer;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transition: border-color .12s, transform .05s;
+  }
+  .preset:hover { border-color: var(--ui-accent); }
+  .preset:active { transform: translateY(1px); }
+  .preset.active { border-color: var(--ui-accent); box-shadow: 0 0 0 1px var(--ui-accent) inset; }
+  .swatches { display: inline-flex; gap: 0; border-radius: 3px; overflow: hidden; flex: 0 0 auto; }
+  .swatches i { width: 9px; height: 16px; display: block; }
+
+  .row { margin-bottom: 11px; }
+  .row label { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--ui-muted); margin-bottom: 5px; gap: 8px; }
+  .row label .val { color: var(--ui-text); font-family: var(--mono); font-size: 11px; }
+  input[type="range"] { width: 100%; accent-color: var(--ui-accent); margin: 0; }
+  select {
+    width: 100%; font: inherit; font-size: 12px;
+    background: #0f1217; color: var(--ui-text);
+    border: 1px solid var(--ui-line); border-radius: 6px; padding: 6px 8px;
+  }
+  .colorrow { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+  .colorrow label { flex: 1; font-size: 12px; color: var(--ui-muted); }
+  .colorrow input[type="color"] {
+    width: 34px; height: 26px; padding: 0; border: 1px solid var(--ui-line);
+    border-radius: 6px; background: none; cursor: pointer;
+  }
+  .colorrow .hex { font-family: var(--mono); font-size: 10.5px; color: var(--ui-muted); width: 60px; text-align: right; }
+
+  .toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ui-muted); margin-bottom: 10px; cursor: pointer; }
+  .toggle input { appearance: none; width: 34px; height: 19px; background: #262b34; border-radius: 999px; position: relative; cursor: pointer; transition: background .15s; flex: 0 0 auto; }
+  .toggle input:checked { background: var(--ui-accent); }
+  .toggle input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .toggle input:checked::after { transform: translateX(15px); }
+
+  details { margin-top: 8px; border-top: 1px solid var(--ui-line); padding-top: 10px; }
+  summary { cursor: pointer; font-size: 11px; color: var(--ui-muted); letter-spacing: 0.05em; text-transform: uppercase; outline: none; }
+  summary::-webkit-details-marker { color: var(--ui-accent); }
+
+  /* ---------- Preview column ---------- */
+  .right { display: grid; grid-template-rows: 1fr auto; overflow: hidden; }
+  .preview-wrap { overflow: auto; padding: 18px; background:
+      repeating-linear-gradient(45deg, #0a0c10 0 12px, #0b0d12 12px 24px); }
+
+  /* The mock player page — variables set live from JS */
+  .pv {
+    --pv-bg: #101216; --pv-panel: #171a20; --pv-panel-2: #20252d;
+    --pv-line: #333b46; --pv-text: #f3f0e8; --pv-muted: #a7adba;
+    --pv-accent: #e9c46a; --pv-accent2: #2a9d8f;
+    --pv-good: #7bd88f; --pv-bad: #ef476f; --pv-warn: #f78c6b;
+    --pv-radius: 8px; --pv-shadow: 0 18px 60px rgba(0,0,0,.28);
+    --pv-line-w: 1px; --pv-panel-a: 0.94;
+    --pv-font: var(--mono); --pv-fs: 14px; --pv-hw: 700; --pv-track: 0em;
+    --pv-pad: 1rem; --pv-gap: 1rem;
+    font-family: var(--pv-font);
+    font-size: var(--pv-fs);
+    color: var(--pv-text);
+    background:
+      var(--pv-glow1, transparent),
+      var(--pv-glow2, transparent),
+      var(--pv-bg);
+    border-radius: 10px;
+    padding: var(--pv-pad);
+    min-height: 100%;
+    box-shadow: 0 24px 80px rgba(0,0,0,.5);
+  }
+  .pv-topbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding-bottom: var(--pv-gap); }
+  .pv-eyebrow { margin: 0 0 3px; color: var(--pv-accent); font-size: 0.78em; letter-spacing: 0.04em; }
+  .pv-eyebrow.upper { text-transform: uppercase; }
+  .pv h1 { margin: 0; font-size: 1.8em; font-weight: var(--pv-hw); letter-spacing: var(--pv-track); }
+  .pv-strip { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+  .pv-pill { border: var(--pv-line-w) solid var(--pv-line); border-radius: 999px; background: rgba(0,0,0,.25); color: var(--pv-muted); padding: 0.35rem 0.6rem; font-size: 0.72em; white-space: nowrap; }
+  .pv-pill.good { border-color: color-mix(in srgb, var(--pv-good) 55%, transparent); color: var(--pv-good); }
+  .pv-pill.warn { border-color: color-mix(in srgb, var(--pv-warn) 55%, transparent); color: var(--pv-warn); }
+
+  .pv-work { display: grid; grid-template-columns: 200px 1fr 170px; gap: var(--pv-gap); align-items: stretch; }
+  .pv-panel, .pv-stage {
+    border: var(--pv-line-w) solid var(--pv-line);
+    border-radius: var(--pv-radius);
+    background: color-mix(in srgb, var(--pv-panel) calc(var(--pv-panel-a) * 100%), transparent);
+    box-shadow: var(--pv-shadow);
+  }
+  .pv-panel { padding: var(--pv-pad); display: flex; flex-direction: column; gap: 0.7rem; }
+  .pv h2 { margin: 0 0 0.4rem; font-size: 0.82em; color: var(--pv-muted); font-weight: var(--pv-hw); }
+  .pv-btnrow { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .pv-btn { flex: 1 1 auto; min-height: 2.1rem; border: var(--pv-line-w) solid var(--pv-line); border-radius: calc(var(--pv-radius) * 0.7); background: var(--pv-panel-2); color: var(--pv-text); font-size: 0.78em; padding: 0.4rem 0.5rem; cursor: pointer; }
+  .pv-btn.primary { border-color: var(--pv-accent); color: var(--pv-accent); }
+  .pv-btn.accent2 { border-color: var(--pv-accent2); color: var(--pv-accent2); }
+  .pv-slabel { font-size: 0.72em; color: var(--pv-muted); display: grid; gap: 0.3rem; }
+  .pv-slabel input { width: 100%; accent-color: var(--pv-accent); }
+  .pv-track-row { display: grid; grid-template-columns: auto 1fr auto; gap: 0.5rem; align-items: center; border: var(--pv-line-w) solid var(--pv-line); border-radius: calc(var(--pv-radius)*0.7); padding: 0.4rem 0.5rem; background: rgba(255,255,255,0.02); font-size: 0.74em; }
+  .pv-dot { width: 0.7rem; height: 0.7rem; border-radius: 3px; }
+  .pv-track-row small { color: var(--pv-muted); }
+
+  .pv-stage { display: grid; grid-template-rows: auto 1fr; overflow: hidden; min-height: 360px; }
+  .pv-toolbar { display: flex; justify-content: space-between; align-items: center; border-bottom: var(--pv-line-w) solid var(--pv-line); padding: 0.6rem 0.8rem; color: var(--pv-muted); font-size: 0.78em; }
+  .pv-score strong { color: var(--pv-text); }
+  .pv-score .g { color: var(--pv-good); } .pv-score .b { color: var(--pv-bad); } .pv-score .w { color: var(--pv-warn); }
+  #roll { width: 100%; height: 100%; display: block; }
+
+  .pv-log { display: flex; flex-direction: column; gap: 0.5rem; }
+  .pv-meta { display: grid; gap: 0.35rem; color: var(--pv-muted); font-size: 0.74em; line-height: 1.4; }
+  .pv-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.74em; }
+  .pv-events .hit { color: var(--pv-good); } .pv-events .miss { color: var(--pv-bad); } .pv-events .wrong { color: var(--pv-warn); }
+
+  /* ---------- Prompt bar ---------- */
+  .promptbar { border-top: 1px solid var(--ui-line); background: var(--ui-panel); padding: 12px 16px; display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: stretch; max-height: 230px; }
+  .prompt-text { font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: #cdd3dd; background: #0d1015; border: 1px solid var(--ui-line); border-radius: 8px; padding: 11px 13px; overflow-y: auto; white-space: pre-wrap; }
+  .prompt-side { display: flex; flex-direction: column; gap: 8px; justify-content: flex-start; }
+  .copy-btn { border: 1px solid var(--ui-accent); background: color-mix(in srgb, var(--ui-accent) 12%, transparent); color: var(--ui-accent); font: inherit; font-size: 12px; font-weight: 650; border-radius: 8px; padding: 10px 16px; cursor: pointer; white-space: nowrap; }
+  .copy-btn:active { transform: translateY(1px); }
+  .copy-btn.copied { background: color-mix(in srgb, var(--ui-accent) 28%, transparent); }
+  .reset-btn { border: 1px solid var(--ui-line); background: transparent; color: var(--ui-muted); font: inherit; font-size: 11px; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+  .reset-btn:hover { border-color: var(--ui-muted); color: var(--ui-text); }
+  .hint { font-size: 10px; color: var(--ui-muted); text-align: center; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <h1 class="title">Player Look &amp; Feel</h1>
+  <p class="subtitle">Explore visual directions for the Piano Trainer player page. Pick a preset, tweak, then copy the prompt back to Claude to apply it to <code>styles.css</code> + <code>app.js</code>.</p>
+
+  <div class="group">
+    <h3>Presets</h3>
+    <div class="presets" id="presets"></div>
+  </div>
+
+  <div class="group">
+    <h3>Core colors</h3>
+    <div id="coreColors"></div>
+  </div>
+
+  <div class="group">
+    <h3>Piano roll</h3>
+    <div class="row">
+      <label>Note color scheme</label>
+      <select id="noteScheme">
+        <option value="track">By track (default palette)</option>
+        <option value="velocity">By velocity (green→red)</option>
+        <option value="rainbow">Rainbow by pitch</option>
+        <option value="mono">Monochrome</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Keyboard style <span class="val" id="kbVal"></span></label>
+      <select id="keyboardStyle">
+        <option value="classic">Classic (light keys)</option>
+        <option value="dark">Dark keys</option>
+        <option value="flat">Flat lanes (no keys)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Note corner radius <span class="val" id="noteRadVal"></span></label>
+      <input type="range" id="noteRadius" min="0" max="12" step="1">
+    </div>
+    <div class="row">
+      <label>Grid intensity <span class="val" id="gridVal"></span></label>
+      <input type="range" id="gridIntensity" min="0" max="100" step="5">
+    </div>
+    <label class="toggle">Hit-line glow <input type="checkbox" id="hitGlow"></label>
+    <details>
+      <summary>Note-state colors</summary>
+      <div id="stateColors" style="margin-top:10px"></div>
+    </details>
+  </div>
+
+  <div class="group">
+    <h3>Surface</h3>
+    <div class="row">
+      <label>Panel corner radius <span class="val" id="radiusVal"></span></label>
+      <input type="range" id="radius" min="0" max="20" step="1">
+    </div>
+    <div class="row">
+      <label>Shadow depth <span class="val" id="shadowVal"></span></label>
+      <input type="range" id="shadow" min="0" max="48" step="2">
+    </div>
+    <div class="row">
+      <label>Panel opacity <span class="val" id="opacityVal"></span></label>
+      <input type="range" id="panelOpacity" min="70" max="100" step="1">
+    </div>
+    <label class="toggle">Visible borders <input type="checkbox" id="borders"></label>
+    <label class="toggle">Ambient glow background <input type="checkbox" id="glow"></label>
+  </div>
+
+  <div class="group">
+    <h3>Typography</h3>
+    <div class="row">
+      <label>Font family</label>
+      <select id="fontFamily">
+        <option value="mono">Monospace (current)</option>
+        <option value="system">System sans</option>
+        <option value="rounded">Rounded sans</option>
+        <option value="serif">Serif</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Base size <span class="val" id="fsVal"></span></label>
+      <input type="range" id="baseSize" min="12" max="18" step="1">
+    </div>
+    <div class="row">
+      <label>Heading weight <span class="val" id="hwVal"></span></label>
+      <input type="range" id="headingWeight" min="400" max="800" step="100">
+    </div>
+    <div class="row">
+      <label>Heading tracking <span class="val" id="trackVal"></span></label>
+      <input type="range" id="tracking" min="-2" max="8" step="1">
+    </div>
+    <label class="toggle">Uppercase eyebrow <input type="checkbox" id="upperEyebrow"></label>
+  </div>
+
+  <div class="group">
+    <h3>Density</h3>
+    <div class="row">
+      <label>Airy ↔ Compact <span class="val" id="densityVal"></span></label>
+      <input type="range" id="density" min="0" max="100" step="5">
+    </div>
+  </div>
+</div>
+
+<div class="right">
+  <div class="preview-wrap">
+    <div class="pv" id="pv">
+      <div class="pv-topbar">
+        <div>
+          <p class="pv-eyebrow" id="pvEyebrow">Local MIDI practice</p>
+          <h1>Piano Trainer</h1>
+        </div>
+        <div class="pv-strip">
+          <span class="pv-pill good">Listening: Keystation</span>
+          <span class="pv-pill" id="pvSongPill">248 practice notes</span>
+        </div>
+      </div>
+      <div class="pv-work">
+        <aside class="pv-panel">
+          <div class="pv-btnrow">
+            <button class="pv-btn">Load MIDI</button>
+            <button class="pv-btn">Bach</button>
+          </div>
+          <div class="pv-btnrow">
+            <button class="pv-btn primary">Play</button>
+            <button class="pv-btn">Stop</button>
+            <button class="pv-btn accent2">Reset</button>
+          </div>
+          <label class="pv-slabel">Speed 70%<input type="range" value="70" min="25" max="125"></label>
+          <label class="pv-slabel">Timing 120 ms<input type="range" value="120" min="50" max="250"></label>
+          <h2>Tracks</h2>
+          <div class="pv-track-row"><span class="pv-dot" style="background:var(--pv-accent2)"></span><span>Right hand</span><small>124</small></div>
+          <div class="pv-track-row"><span class="pv-dot" style="background:var(--pv-accent)"></span><span>Left hand</span><small>124</small></div>
+        </aside>
+        <section class="pv-stage">
+          <div class="pv-toolbar">
+            <span>3.4s &nbsp; Next: C4</span>
+            <span class="pv-score">Hits <strong class="g">18</strong> &nbsp; Miss <strong class="b">2</strong> &nbsp; Wrong <strong class="w">1</strong></span>
+          </div>
+          <canvas id="roll"></canvas>
+        </section>
+        <aside class="pv-panel pv-log">
+          <h2>Session</h2>
+          <div class="pv-meta">
+            <span>Bach — WTC I Prelude in C</span>
+            <span>Format 1, 2 tracks</span>
+            <span>4/4, starts near 72 bpm</span>
+          </div>
+          <h2>Input log</h2>
+          <ul class="pv-events">
+            <li class="hit">Hit C4 on time</li>
+            <li class="hit">Hit E4 12 ms late</li>
+            <li class="wrong">Wrong F4</li>
+            <li class="miss">Missed G4</li>
+            <li class="hit">Hit C4 5 ms early</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="promptbar">
+    <div class="prompt-text" id="promptText"></div>
+    <div class="prompt-side">
+      <button class="copy-btn" id="copyBtn">Copy Prompt</button>
+      <button class="reset-btn" id="resetBtn">Reset to current</button>
+      <p class="hint">Paste back into Claude to apply</p>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- Presets (the first is the app's current look) ---------- */
+const PRESETS = {
+  "Studio Amber": {
+    bg:"#101216", panel:"#171a20", panel2:"#20252d", line:"#333b46",
+    text:"#f3f0e8", muted:"#a7adba", accent:"#e9c46a", accent2:"#2a9d8f",
+    good:"#7bd88f", bad:"#ef476f", warn:"#f78c6b", roll:"#0d1014",
+    noteScheme:"track", keyboardStyle:"classic", noteRadius:3, gridIntensity:45,
+    hitGlow:false, radius:8, shadow:36, panelOpacity:94, borders:true, glow:true,
+    fontFamily:"mono", baseSize:14, headingWeight:700, tracking:0, upperEyebrow:true, density:35
+  },
+  "Synthwave": {
+    bg:"#1a1033", panel:"#241544", panel2:"#2e1a55", line:"#41306e",
+    text:"#f3e9ff", muted:"#b39ddb", accent:"#ff5fa2", accent2:"#36e0ff",
+    good:"#5cffb1", bad:"#ff5470", warn:"#ffd166", roll:"#140b2e",
+    noteScheme:"rainbow", keyboardStyle:"dark", noteRadius:6, gridIntensity:55,
+    hitGlow:true, radius:12, shadow:44, panelOpacity:90, borders:true, glow:true,
+    fontFamily:"rounded", baseSize:14, headingWeight:800, tracking:1, upperEyebrow:true, density:30
+  },
+  "Clean Light": {
+    bg:"#f3f5f8", panel:"#ffffff", panel2:"#eef1f5", line:"#dde2e9",
+    text:"#1f2430", muted:"#5f6b7a", accent:"#2563eb", accent2:"#0d9488",
+    good:"#16a34a", bad:"#dc2626", warn:"#d97706", roll:"#eef1f5",
+    noteScheme:"track", keyboardStyle:"classic", noteRadius:4, gridIntensity:30,
+    hitGlow:false, radius:12, shadow:14, panelOpacity:100, borders:true, glow:false,
+    fontFamily:"system", baseSize:14, headingWeight:700, tracking:0, upperEyebrow:false, density:35
+  },
+  "Mono Slate": {
+    bg:"#0f1115", panel:"#15181d", panel2:"#1c2027", line:"#2a2f38",
+    text:"#dfe3ea", muted:"#8b95a7", accent:"#9aa6bd", accent2:"#6b7689",
+    good:"#cdd5e0", bad:"#7c8597", warn:"#a4adbd", roll:"#0c0e12",
+    noteScheme:"mono", keyboardStyle:"flat", noteRadius:1, gridIntensity:25,
+    hitGlow:false, radius:4, shadow:10, panelOpacity:100, borders:true, glow:false,
+    fontFamily:"mono", baseSize:13, headingWeight:600, tracking:0, upperEyebrow:true, density:55
+  },
+  "Neon Arcade": {
+    bg:"#05070d", panel:"#0a0f1a", panel2:"#0e1626", line:"#16324a",
+    text:"#eafcff", muted:"#6fb8c9", accent:"#00ffd5", accent2:"#ff2bbb",
+    good:"#39ff14", bad:"#ff073a", warn:"#ffea00", roll:"#02040a",
+    noteScheme:"velocity", keyboardStyle:"dark", noteRadius:2, gridIntensity:65,
+    hitGlow:true, radius:6, shadow:40, panelOpacity:88, borders:true, glow:true,
+    fontFamily:"mono", baseSize:14, headingWeight:700, tracking:2, upperEyebrow:true, density:40
+  },
+  "Warm Paper": {
+    bg:"#14110d", panel:"#1e1a14", panel2:"#27221a", line:"#3a3327",
+    text:"#f0e6d2", muted:"#b6a98e", accent:"#e0a458", accent2:"#8aa66b",
+    good:"#a3c585", bad:"#d2766b", warn:"#e0a458", roll:"#100d09",
+    noteScheme:"track", keyboardStyle:"classic", noteRadius:8, gridIntensity:35,
+    hitGlow:false, radius:14, shadow:30, panelOpacity:96, borders:false, glow:true,
+    fontFamily:"serif", baseSize:15, headingWeight:600, tracking:0, upperEyebrow:false, density:25
+  }
+};
+const DEFAULT_PRESET = "Studio Amber";
+const DEFAULTS = { ...PRESETS[DEFAULT_PRESET] };
+const state = { ...DEFAULTS };
+
+const FONTS = {
+  mono: 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
+  system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+  rounded: '"Nunito", "Quicksand", ui-rounded, "Segoe UI", system-ui, sans-serif',
+  serif: 'Georgia, "Iowan Old Style", "Palatino Linotype", serif'
+};
+const FONT_DESC = { mono:"monospace", system:"a system sans stack", rounded:"a rounded sans", serif:"a serif" };
+const SCHEME_DESC = { track:"by track using the default palette", velocity:"by velocity (green→red gradient)", rainbow:"as a rainbow keyed to pitch", mono:"in a single monochrome tone" };
+const KB_DESC = { classic:"classic light keys", dark:"dark keys", flat:"flat lanes with no drawn keyboard" };
+
+/* ---------- DOM refs ---------- */
+const $ = (id) => document.getElementById(id);
+const pv = $("pv");
+
+/* ---------- Build preset buttons ---------- */
+const presetsEl = $("presets");
+Object.entries(PRESETS).forEach(([name, p]) => {
+  const b = document.createElement("button");
+  b.className = "preset";
+  b.dataset.name = name;
+  const sw = document.createElement("span");
+  sw.className = "swatches";
+  [p.bg, p.panel, p.accent, p.accent2, p.good].forEach(c => {
+    const i = document.createElement("i"); i.style.background = c; sw.appendChild(i);
+  });
+  const label = document.createElement("span"); label.textContent = name;
+  b.appendChild(sw); b.appendChild(label);
+  b.addEventListener("click", () => applyPreset(name));
+  presetsEl.appendChild(b);
+});
+
+/* ---------- Build color pickers ---------- */
+const CORE_COLORS = [
+  ["bg","Background"], ["panel","Panel"], ["text","Text"],
+  ["accent","Accent (primary)"], ["accent2","Accent 2 (secondary)"], ["roll","Roll background"]
+];
+const STATE_COLORS = [ ["good","Hit"], ["bad","Miss"], ["warn","Wrong"], ["line","Border line"], ["muted","Muted text"] ];
+
+function buildColorRows(container, list) {
+  list.forEach(([key, label]) => {
+    const row = document.createElement("div"); row.className = "colorrow";
+    const lab = document.createElement("label"); lab.textContent = label;
+    const input = document.createElement("input"); input.type = "color"; input.id = "color_"+key;
+    const hex = document.createElement("span"); hex.className = "hex"; hex.id = "hex_"+key;
+    input.addEventListener("input", () => { state[key] = input.value; setActivePreset(null); updateAll(); });
+    row.appendChild(lab); row.appendChild(hex); row.appendChild(input);
+    container.appendChild(row);
+  });
+}
+buildColorRows($("coreColors"), CORE_COLORS);
+buildColorRows($("stateColors"), STATE_COLORS);
+
+/* ---------- Wire range / select / toggle controls ---------- */
+function bindRange(id, key) {
+  const el = $(id);
+  el.addEventListener("input", () => { state[key] = Number(el.value); setActivePreset(null); updateAll(); });
+}
+function bindSelect(id, key) {
+  const el = $(id);
+  el.addEventListener("change", () => { state[key] = el.value; setActivePreset(null); updateAll(); });
+}
+function bindToggle(id, key) {
+  const el = $(id);
+  el.addEventListener("change", () => { state[key] = el.checked; setActivePreset(null); updateAll(); });
+}
+bindRange("noteRadius","noteRadius"); bindRange("gridIntensity","gridIntensity");
+bindRange("radius","radius"); bindRange("shadow","shadow"); bindRange("panelOpacity","panelOpacity");
+bindRange("baseSize","baseSize"); bindRange("headingWeight","headingWeight"); bindRange("tracking","tracking");
+bindRange("density","density");
+bindSelect("noteScheme","noteScheme"); bindSelect("keyboardStyle","keyboardStyle"); bindSelect("fontFamily","fontFamily");
+bindToggle("hitGlow","hitGlow"); bindToggle("borders","borders"); bindToggle("glow","glow"); bindToggle("upperEyebrow","upperEyebrow");
+
+/* ---------- Preset application ---------- */
+let activePreset = DEFAULT_PRESET;
+function applyPreset(name) {
+  Object.assign(state, PRESETS[name]);
+  activePreset = name;
+  syncControls();
+  updateAll();
+}
+function setActivePreset(name) { activePreset = name; document.querySelectorAll(".preset").forEach(b => b.classList.toggle("active", b.dataset.name === name)); }
+
+function syncControls() {
+  CORE_COLORS.concat(STATE_COLORS).forEach(([key]) => {
+    const i = $("color_"+key); if (i) i.value = state[key];
+    const h = $("hex_"+key); if (h) h.textContent = state[key];
+  });
+  $("noteScheme").value = state.noteScheme;
+  $("keyboardStyle").value = state.keyboardStyle;
+  $("fontFamily").value = state.fontFamily;
+  $("noteRadius").value = state.noteRadius;
+  $("gridIntensity").value = state.gridIntensity;
+  $("radius").value = state.radius;
+  $("shadow").value = state.shadow;
+  $("panelOpacity").value = state.panelOpacity;
+  $("baseSize").value = state.baseSize;
+  $("headingWeight").value = state.headingWeight;
+  $("tracking").value = state.tracking;
+  $("density").value = state.density;
+  $("hitGlow").checked = state.hitGlow;
+  $("borders").checked = state.borders;
+  $("glow").checked = state.glow;
+  $("upperEyebrow").checked = state.upperEyebrow;
+  document.querySelectorAll(".preset").forEach(b => b.classList.toggle("active", b.dataset.name === activePreset));
+}
+
+/* ---------- Render preview ---------- */
+function densityScale(v) { return 1 - (v/100) * 0.55; } // 1.0 airy -> ~0.45 compact
+
+function renderPreview() {
+  const s = state;
+  const sc = densityScale(s.density);
+  pv.style.setProperty("--pv-bg", s.bg);
+  pv.style.setProperty("--pv-panel", s.panel);
+  pv.style.setProperty("--pv-panel-2", s.panel2);
+  pv.style.setProperty("--pv-line", s.borders ? s.line : "transparent");
+  pv.style.setProperty("--pv-line-w", s.borders ? "1px" : "0px");
+  pv.style.setProperty("--pv-text", s.text);
+  pv.style.setProperty("--pv-muted", s.muted);
+  pv.style.setProperty("--pv-accent", s.accent);
+  pv.style.setProperty("--pv-accent2", s.accent2);
+  pv.style.setProperty("--pv-good", s.good);
+  pv.style.setProperty("--pv-bad", s.bad);
+  pv.style.setProperty("--pv-warn", s.warn);
+  pv.style.setProperty("--pv-radius", s.radius + "px");
+  pv.style.setProperty("--pv-panel-a", (s.panelOpacity/100).toFixed(2));
+  pv.style.setProperty("--pv-shadow", s.shadow > 0 ? `0 ${Math.round(s.shadow*0.5)}px ${s.shadow*1.6}px rgba(0,0,0,${(0.18 + s.shadow/120).toFixed(2)})` : "none");
+  pv.style.setProperty("--pv-font", FONTS[s.fontFamily]);
+  pv.style.setProperty("--pv-fs", s.baseSize + "px");
+  pv.style.setProperty("--pv-hw", s.headingWeight);
+  pv.style.setProperty("--pv-track", (s.tracking/100) + "em");
+  pv.style.setProperty("--pv-pad", (sc).toFixed(2) + "rem");
+  pv.style.setProperty("--pv-gap", (sc).toFixed(2) + "rem");
+  if (s.glow) {
+    pv.style.setProperty("--pv-glow1", `linear-gradient(135deg, ${hexA(s.accent2,0.10)}, transparent 24rem)`);
+    pv.style.setProperty("--pv-glow2", `linear-gradient(315deg, ${hexA(s.accent,0.10)}, transparent 22rem)`);
+  } else {
+    pv.style.setProperty("--pv-glow1", "transparent");
+    pv.style.setProperty("--pv-glow2", "transparent");
+  }
+  $("pvEyebrow").classList.toggle("upper", s.upperEyebrow);
+
+  // sync hex labels live (in case of color edits)
+  CORE_COLORS.concat(STATE_COLORS).forEach(([key]) => { const h = $("hex_"+key); if (h) h.textContent = state[key]; });
+
+  // value readouts
+  $("noteRadVal").textContent = s.noteRadius + "px";
+  $("gridVal").textContent = s.gridIntensity + "%";
+  $("radiusVal").textContent = s.radius + "px";
+  $("shadowVal").textContent = s.shadow === 0 ? "none" : s.shadow;
+  $("opacityVal").textContent = s.panelOpacity + "%";
+  $("fsVal").textContent = s.baseSize + "px";
+  $("hwVal").textContent = s.headingWeight;
+  $("trackVal").textContent = (s.tracking/100).toFixed(2) + "em";
+  $("densityVal").textContent = s.density < 33 ? "airy" : s.density > 66 ? "compact" : "balanced";
+}
+
+function hexA(hex, a) {
+  const h = hex.replace("#",""); const n = h.length === 3 ? h.split("").map(c=>c+c).join("") : h;
+  const r = parseInt(n.slice(0,2),16), g = parseInt(n.slice(2,4),16), b = parseInt(n.slice(4,6),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/* ---------- Canvas piano roll (mirrors app.js draw logic, simplified) ---------- */
+const canvas = $("roll");
+const ctx = canvas.getContext("2d");
+const PITCH_MIN = 48, PITCH_MAX = 84, PITCH_COUNT = PITCH_MAX - PITCH_MIN + 1;
+const isBlack = (p) => [1,3,6,8,10].includes(p % 12);
+
+// synthetic note pattern (~16s loop) with a few hit/missed states for color demo
+const NOTES = [];
+(function buildNotes() {
+  const rh = [60,62,64,65,67,69,71,72,71,69,67,65,64,62];
+  const lh = [48,52,55,52,48,52,55,52,48,52,55,52,48,52];
+  for (let i=0;i<14;i++){
+    const t = i*1.1;
+    NOTES.push({ pitch: rh[i], track: 0, vel: 70+((i*9)%50), start: t, dur: 0.9, hit: i%5===0, missed: i%7===3 });
+    NOTES.push({ pitch: lh[i], track: 1, vel: 60+((i*7)%50), start: t, dur: 0.9, hit: i%6===2, missed: false });
+  }
+})();
+const SONG_LEN = 16;
+
+function noteColor(n) {
+  if (n.hit) return state.good;
+  if (n.missed) return state.bad;
+  switch (state.noteScheme) {
+    case "mono": return state.muted;
+    case "rainbow": return `hsl(${(n.pitch*9) % 360} 70% 60%)`;
+    case "velocity": { const h = 140 - (n.vel/127)*140; return `hsl(${h} 78% 55%)`; }
+    default: { const pal = [state.accent2, state.accent, "#f78c6b", "#b8f2e6", state.bad, "#a78bfa"]; return pal[n.track % pal.length]; }
+  }
+}
+
+function roundRectPath(x,y,w,h,r) {
+  const rr = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+rr,y);
+  ctx.arcTo(x+w,y,x+w,y+h,rr);
+  ctx.arcTo(x+w,y+h,x,y+h,rr);
+  ctx.arcTo(x,y+h,x,y,rr);
+  ctx.arcTo(x,y,x+w,y,rr);
+  ctx.closePath();
+}
+
+let t0 = null;
+function drawRoll(ts) {
+  if (t0 === null) t0 = ts;
+  const time = ((ts - t0) / 1000 * 0.6) % SONG_LEN; // slow scroll
+
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const W = Math.max(280, Math.floor(rect.width * dpr));
+  const H = Math.max(280, Math.floor(rect.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+
+  const kbH = state.keyboardStyle === "flat" ? 0 : Math.round(44 * dpr);
+  const hitY = Math.round(H - kbH - 26 * dpr);
+  const pps = Math.max(70 * dpr, H * 0.16);
+  const laneW = W / PITCH_COUNT;
+  const pitchToX = (p) => ((p - PITCH_MIN) / PITCH_COUNT) * W;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = state.roll;
+  ctx.fillRect(0,0,W,H);
+
+  // grid
+  const gi = state.gridIntensity / 100;
+  if (gi > 0) {
+    for (let p = PITCH_MIN; p <= PITCH_MAX; p++) {
+      if (isBlack(p)) { ctx.fillStyle = `rgba(127,127,127,${0.05*gi})`; ctx.fillRect(pitchToX(p), 0, laneW, H - kbH); }
+    }
+    ctx.strokeStyle = `rgba(160,160,170,${0.10*gi})`; ctx.lineWidth = 1;
+    const start = Math.floor(time - hitY/pps), end = Math.ceil(time + (H-hitY)/pps);
+    for (let sec = start; sec <= end; sec++) {
+      const y = hitY - (sec - time) * pps;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    }
+  }
+
+  // notes (loop two cycles so the screen stays full)
+  for (let cyc = -1; cyc <= 1; cyc++) {
+    for (const n of NOTES) {
+      const st = n.start + cyc*SONG_LEN;
+      const bottom = hitY - (st - time) * pps;
+      const top = hitY - (st + n.dur - time) * pps;
+      if (bottom < -40 || top > H + 40) continue;
+      const x = pitchToX(n.pitch) + 1;
+      const y = Math.min(top, bottom);
+      const h = Math.max(5, Math.abs(bottom - top));
+      ctx.fillStyle = noteColor(n);
+      ctx.globalAlpha = (n.hit || n.missed) ? 0.6 : 0.92;
+      roundRectPath(x, y, Math.max(3, laneW - 2), h, state.noteRadius * dpr);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // hit line
+  if (state.hitGlow) {
+    ctx.save();
+    ctx.shadowColor = state.accent; ctx.shadowBlur = 16 * dpr;
+    ctx.strokeStyle = state.accent; ctx.lineWidth = 2.5 * dpr;
+    ctx.beginPath(); ctx.moveTo(0,hitY); ctx.lineTo(W,hitY); ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.strokeStyle = state.accent; ctx.lineWidth = 2 * dpr;
+    ctx.beginPath(); ctx.moveTo(0,hitY); ctx.lineTo(W,hitY); ctx.stroke();
+  }
+  ctx.fillStyle = hexA(state.accent, 0.12); ctx.fillRect(0, hitY - 7*dpr, W, 14*dpr);
+
+  // keyboard
+  if (kbH > 0) {
+    const top = H - kbH;
+    if (state.keyboardStyle === "classic") {
+      ctx.fillStyle = "#f3f0e8"; ctx.fillRect(0, top, W, kbH);
+      for (let p = PITCH_MIN; p <= PITCH_MAX; p++) {
+        const x = pitchToX(p);
+        if (isBlack(p)) { ctx.fillStyle = "#14171d"; ctx.fillRect(x, top, laneW*0.88, kbH*0.62); }
+        else { ctx.strokeStyle = "rgba(0,0,0,0.24)"; ctx.strokeRect(x, top, laneW, kbH); }
+      }
+    } else { // dark
+      ctx.fillStyle = "#0c0e12"; ctx.fillRect(0, top, W, kbH);
+      for (let p = PITCH_MIN; p <= PITCH_MAX; p++) {
+        const x = pitchToX(p);
+        if (isBlack(p)) { ctx.fillStyle = "#000"; ctx.fillRect(x, top, laneW*0.88, kbH*0.62); }
+        else { ctx.strokeStyle = hexA(state.accent2, 0.5); ctx.strokeRect(x, top, laneW, kbH); }
+      }
+    }
+  }
+
+  requestAnimationFrame(drawRoll);
+}
+requestAnimationFrame(drawRoll);
+
+/* ---------- Prompt builder ---------- */
+function changed(key) { return state[key] !== DEFAULTS[key]; }
+
+function updatePrompt() {
+  const s = state;
+  const parts = [];
+
+  // Lead line
+  if (activePreset && activePreset !== DEFAULT_PRESET) {
+    parts.push(`Restyle the Piano Trainer player page toward a "${activePreset}" look and feel.`);
+  } else if (activePreset === DEFAULT_PRESET) {
+    parts.push(`Keep the Piano Trainer player page on its current "Studio Amber" look (this is the baseline).`);
+  } else {
+    parts.push(`Restyle the Piano Trainer player page with a custom look and feel.`);
+  }
+
+  // Colors -> styles.css :root
+  const colorMap = [
+    ["bg","--bg"], ["panel","--panel"], ["panel2","--panel-2"], ["line","--line"],
+    ["text","--text"], ["muted","--muted"], ["accent","--accent"], ["accent2","--accent-2"],
+    ["good","--good"], ["bad","--bad"], ["warn","--warn"]
+  ];
+  const colorChanges = colorMap.filter(([k]) => changed(k)).map(([k,v]) => `${v}: ${s[k]}`);
+  if (colorChanges.length) {
+    parts.push(`In styles.css :root (styles.css:1-15), set ${colorChanges.join("; ")}.`);
+  }
+
+  // Roll background -> canvas fill (app.js:798) + styles.css canvas (styles.css:284)
+  if (changed("roll")) {
+    parts.push(`Set the piano-roll background to ${s.roll} — update the canvas fill in app.js draw() (app.js:798) and the .canvas background in styles.css (styles.css:284).`);
+  }
+
+  // Note rendering -> app.js drawNotes / roundRect / TRACK_COLORS
+  const rollBits = [];
+  if (changed("noteScheme")) rollBits.push(`color notes ${SCHEME_DESC[s.noteScheme]} (rework the color choice in drawNotes(), app.js:854, ${s.noteScheme==="track" ? "adjusting the TRACK_COLORS palette at app.js:6" : "replacing the TRACK_COLORS lookup"})`);
+  if (changed("noteRadius")) rollBits.push(`use ${s.noteRadius}px rounded note corners (the radius arg to roundRect at app.js:858)`);
+  if (changed("gridIntensity")) rollBits.push(`${s.gridIntensity===0?"remove the lane/beat grid":`set grid intensity to roughly ${s.gridIntensity}% (the rgba alphas in drawGrid(), app.js:811 & app.js:818)`}`);
+  if (rollBits.length) parts.push(`In the piano roll: ${rollBits.join("; ")}.`);
+
+  // Hit line glow -> drawHitLine app.js:871
+  if (changed("hitGlow")) {
+    parts.push(s.hitGlow
+      ? `Give the hit line a glow (add a shadowBlur/shadowColor in drawHitLine(), app.js:871).`
+      : `Use a flat hit line with no glow (drawHitLine(), app.js:871).`);
+  }
+
+  // Keyboard -> drawKeyboard app.js:885
+  if (changed("keyboardStyle")) {
+    parts.push(`Render the keyboard as ${KB_DESC[s.keyboardStyle]} (drawKeyboard(), app.js:885${s.keyboardStyle==="flat" ? "; or skip drawing it entirely" : ""}).`);
+  }
+
+  // Surface -> styles.css .panel/.stage/buttons
+  const surf = [];
+  if (changed("radius")) surf.push(`${s.radius}px panel/stage corners (.panel,.stage at styles.css:161-167)`);
+  if (changed("shadow")) surf.push(s.shadow===0 ? `no panel shadow (drop --shadow, styles.css:14)` : `a ${s.shadow>30?"deep":s.shadow>14?"medium":"subtle"} shadow (--shadow at styles.css:14)`);
+  if (changed("panelOpacity")) surf.push(`panels at ${s.panelOpacity}% opacity (the rgba background at styles.css:165)`);
+  if (changed("borders")) surf.push(s.borders ? `visible 1px borders` : `borderless panels (remove the border on .panel,.stage, styles.css:163)`);
+  if (changed("glow")) surf.push(s.glow ? `the ambient corner-glow gradients on body (styles.css:28-31)` : `a flat background with no ambient glow (remove the body gradients, styles.css:28-31)`);
+  if (surf.length) parts.push(`Surfaces: ${surf.join(", ")}.`);
+
+  // Typography -> styles.css body font / headings
+  const typ = [];
+  if (changed("fontFamily")) typ.push(`switch the body font to ${FONT_DESC[s.fontFamily]} (styles.css:33)`);
+  if (changed("baseSize")) typ.push(`base font size ~${s.baseSize}px`);
+  if (changed("headingWeight")) typ.push(`heading weight ${s.headingWeight} (h1 at styles.css:108)`);
+  if (changed("tracking")) typ.push(`heading letter-spacing ${(s.tracking/100).toFixed(2)}em`);
+  if (changed("upperEyebrow")) typ.push(s.upperEyebrow ? `keep the eyebrow uppercased (.eyebrow, styles.css:94)` : `make the eyebrow sentence-case (remove text-transform on .eyebrow, styles.css:98)`);
+  if (typ.length) parts.push(`Typography: ${typ.join(", ")}.`);
+
+  // Density
+  if (changed("density")) {
+    const word = s.density < 33 ? "airier (more padding/gaps)" : s.density > 66 ? "more compact (tighter padding/gaps)" : "a balanced density";
+    parts.push(`Make the overall layout ${word} — scale the .panel padding (styles.css:170) and .workbench/.controls gaps (styles.css:157, styles.css:176).`);
+  }
+
+  if (parts.length === 1 && activePreset === DEFAULT_PRESET) {
+    parts.push(`No changes from the current theme.`);
+  }
+
+  $("promptText").textContent = parts.join("\n\n");
+}
+
+/* ---------- Glue ---------- */
+function updateAll() { renderPreview(); updatePrompt(); }
+
+$("copyBtn").addEventListener("click", () => {
+  navigator.clipboard.writeText($("promptText").textContent).then(() => {
+    const btn = $("copyBtn"); btn.textContent = "Copied!"; btn.classList.add("copied");
+    setTimeout(() => { btn.textContent = "Copy Prompt"; btn.classList.remove("copied"); }, 1400);
+  });
+});
+$("resetBtn").addEventListener("click", () => applyPreset(DEFAULT_PRESET));
+
+/* init */
+syncControls();
+updateAll();
+</script>
+</body>
+</html>

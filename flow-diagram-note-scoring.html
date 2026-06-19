@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flow Diagram — note-scoring</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --fg: #c9d1d9;
+    --sidebar-bg: #161b22;
+    --border: #30363d;
+    --muted: #484f58;
+    --annot: #8b949e;
+    --accent: #58a6ff;
+    --panel: #1c2128;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    display: flex;
+    overflow: hidden;
+  }
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 330px;
+    min-width: 330px;
+    height: 100%;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 16px;
+  }
+  #sidebar h1 {
+    font-size: 17px;
+    margin: 0 0 2px 0;
+    color: #e6edf3;
+  }
+  #sidebar .subtitle {
+    font-size: 11px;
+    color: var(--annot);
+    margin-bottom: 14px;
+  }
+  .meta-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .meta-box .k { color: var(--annot); }
+  .meta-box .v { color: #e6edf3; }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--annot);
+    margin: 18px 0 8px 0;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 4px;
+  }
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    cursor: pointer;
+    user-select: none;
+  }
+  .filter-row input { cursor: pointer; }
+  .swatch {
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    border: 1px solid #000;
+    flex: 0 0 auto;
+  }
+  .swatch.line {
+    width: 18px; height: 0;
+    border-radius: 0;
+    border: none;
+    border-top-width: 3px;
+    border-top-style: solid;
+  }
+  .filter-row label { cursor: pointer; flex: 1; }
+  /* ---------- Step list ---------- */
+  #stepList { list-style: none; padding: 0; margin: 0; }
+  #stepList li {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    padding: 7px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    margin-bottom: 3px;
+    border: 1px solid transparent;
+  }
+  #stepList li:hover { background: var(--panel); }
+  #stepList li.active {
+    background: #1f2b3d;
+    border-color: var(--accent);
+  }
+  #stepList li .num {
+    flex: 0 0 auto;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: #0d1117;
+  }
+  #stepList li .body { flex: 1; }
+  #stepList li .name { color: #e6edf3; font-weight: 500; }
+  #stepList li .ref {
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+  }
+  .hint {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 14px;
+    line-height: 1.6;
+  }
+  .hint kbd {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0 4px;
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
+  }
+  /* ---------- Canvas ---------- */
+  #canvasWrap {
+    flex: 1;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+  #toolbar {
+    position: absolute;
+    top: 12px; right: 12px;
+    z-index: 10;
+    display: flex;
+    gap: 6px;
+  }
+  #toolbar button {
+    background: var(--sidebar-bg);
+    color: var(--fg);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    width: 32px; height: 32px;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #toolbar button:hover { background: var(--panel); border-color: var(--accent); }
+  #svg { width: 100%; height: 100%; cursor: grab; display: block; }
+  #svg.grabbing { cursor: grabbing; }
+  .node-rect { transition: filter 0.12s ease; }
+  .node-group { cursor: pointer; }
+  .node-label { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 600; font-size: 12px; fill: #0d1117; pointer-events: none; }
+  .node-sub { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; fill: #2b2b2b; pointer-events: none; }
+  .node-badge-num { font-size: 11px; font-weight: 700; fill: #0d1117; pointer-events: none; }
+  .conn-label { font-size: 9.5px; fill: var(--annot); pointer-events: none; }
+  .data-annot { font-size: 9px; fill: var(--annot); font-style: italic; pointer-events: none; }
+  .node-group.highlight .node-rect { stroke-width: 3.5; filter: brightness(1.22); }
+  /* ---------- Legend ---------- */
+  #legend {
+    position: absolute;
+    bottom: 12px; left: 12px;
+    z-index: 10;
+    background: rgba(22,27,34,0.92);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 12px;
+    font-size: 10px;
+    max-width: 260px;
+  }
+  #legend .lg-title { color: var(--annot); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; font-size: 9px; }
+  #legend .lg-row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  #legend .lg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 14px; }
+</style>
+</head>
+<body>
+  <!-- ================= SIDEBAR ================= -->
+  <aside id="sidebar">
+    <h1>note-scoring</h1>
+    <div class="subtitle">Live MIDI hit / wrong / miss judging — Practice in time</div>
+
+    <div class="meta-box">
+      <div><span class="k">Trigger:</span> <span class="v">Hardware MIDI key → onmidimessage → handleMidiMessage</span></div>
+      <div><span class="k">End State:</span> <span class="v">stats.{hits,wrong,misses} incremented, note flagged, log + pills refreshed</span></div>
+      <div><span class="k">Steps:</span> <span class="v">12 nodes · 18 verified, 4 inferred</span></div>
+      <div><span class="k">Source:</span> <span class="v">app.js (browser, no build)</span></div>
+    </div>
+
+    <div class="section-title">Step Types</div>
+    <div id="typeFilters"></div>
+
+    <div class="section-title">Connection Types</div>
+    <div id="connFilters"></div>
+
+    <div class="section-title">Steps</div>
+    <ul id="stepList"></ul>
+
+    <div class="hint">
+      <kbd>↑</kbd>/<kbd>↓</kbd> step through · <kbd>1</kbd>–<kbd>9</kbd> jump · click a step to highlight · drag canvas to pan · wheel / <kbd>+</kbd> <kbd>−</kbd> to zoom · <kbd>0</kbd> reset
+    </div>
+  </aside>
+
+  <!-- ================= CANVAS ================= -->
+  <div id="canvasWrap">
+    <div id="toolbar">
+      <button id="zoomIn" title="Zoom in">+</button>
+      <button id="zoomOut" title="Zoom out">−</button>
+      <button id="zoomReset" title="Reset view">⟳</button>
+    </div>
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg">
+      <defs id="defs"></defs>
+      <g id="viewport">
+        <g id="connLayer"></g>
+        <g id="nodeLayer"></g>
+      </g>
+    </svg>
+    <div id="legend"></div>
+  </div>
+
+<script>
+/* ============================================================
+   THEME / TYPE DEFINITIONS  (dark theme, per skill spec)
+   ============================================================ */
+const NODE_TYPES = {
+  trigger:  { fill: "#fef3c7", stroke: "#f59e0b", label: "Trigger" },
+  method:   { fill: "#dbeafe", stroke: "#60a5fa", label: "Method" },
+  service:  { fill: "#f3e8ff", stroke: "#a78bfa", label: "Service" },
+  data:     { fill: "#fce7f3", stroke: "#f472b6", label: "Data / State" },
+  event:    { fill: "#fee2e2", stroke: "#f87171", label: "Event" },
+  external: { fill: "#d1fae5", stroke: "#34d399", label: "External" },
+  result:   { fill: "#e0e7ff", stroke: "#818cf8", label: "Result" },
+};
+const CONN_TYPES = {
+  sync:   { color: "#3b82f6", dash: "0",   sym: "→",   label: "Sync call" },
+  async:  { color: "#f97316", dash: "8,4", sym: "~~>", label: "Async / frame" },
+  event:  { color: "#ef4444", dash: "4,4", sym: "⚡",  label: "Event / callback" },
+  data:   { color: "#10b981", dash: "6,3", sym: "",    label: "Data read/write" },
+  return: { color: "#6b7280", dash: "2,4", sym: "←",   label: "Return / terminate" },
+};
+
+/* ============================================================
+   FLOW DATA  (verified from pf-docs/02-code-flow-note-scoring.md)
+   x/y are top-left of each node. Main column ~x:380, branch ~x:660.
+   ============================================================ */
+const NODE_W = 200, NODE_H = 52;
+
+const nodes = [
+  { id: 1, type: "trigger", x: 360, y: 30,
+    name: "input.onmidimessage", ref: "app.js:506",
+    desc: "Selected MIDI input wired to handleMidiMessage; all others get null." },
+
+  { id: 2, type: "method", x: 360, y: 150,
+    name: "handleMidiMessage()", ref: "app.js:518-530",
+    desc: "Decode [status,data1,data2]; command = status & 0xF0; route note-on vs note-off." },
+
+  { id: 3, type: "service", x: 360, y: 270,
+    name: "scorePlayedNote() guards", ref: "app.js:532-541",
+    desc: "Early returns: no song / empty notes → log & bail; wait mode → delegate." },
+
+  { id: 4, type: "service", x: 360, y: 390,
+    name: "match loop (in-time)", ref: "app.js:543-557",
+    desc: "Best-distance scan of practiceNotes within timing window → match | null." },
+
+  { id: 5, type: "data", x: 250, y: 510,
+    name: "Hit branch", ref: "app.js:559-565",
+    desc: "match.hit = true; stats.hits += 1; log 'Hit'; pulseGuide tone." },
+
+  { id: 6, type: "data", x: 480, y: 510,
+    name: "Wrong branch", ref: "app.js:566-569",
+    desc: "No eligible note: stats.wrong += 1; log 'Wrong'. No note mutated." },
+
+  { id: 7, type: "result", x: 360, y: 630,
+    name: "updateStats() + updateNextLabel()", ref: "app.js:570-571",
+    desc: "Both branches converge: write pills + recompute Next hint." },
+
+  /* ---- branch terminators off step 2 / step 3 ---- */
+  { id: 8, type: "data", x: 650, y: 150,
+    name: "note-off", ref: "app.js:527-529",
+    desc: "0x80 or 0x90 vel==0: activeInputNotes.delete(pitch). Does NOT score." },
+
+  { id: 9, type: "data", x: 650, y: 250,
+    name: "no song → logEvent + return", ref: "app.js:533-536",
+    desc: "Empty practice list: log raw input, bail before any timing math." },
+
+  { id: 10, type: "result", x: 650, y: 330,
+    name: "wait mode → scoreWaitMode()", ref: "app.js:538-541",
+    desc: "DEFERRED: second scoring path, detailed in 05-code-flow-wait-mode.md." },
+
+  /* ---- frame-driven miss path (async-ish boundary) ---- */
+  { id: 11, type: "trigger", x: 650, y: 470,
+    name: "animationLoop() / rAF", ref: "app.js:781-787",
+    desc: "requestAnimationFrame self-reschedules ~60fps; hands deltaMs to transport." },
+
+  { id: 12, type: "method", x: 650, y: 590,
+    name: "updateTransport()", ref: "app.js:712-727",
+    desc: "Advance currentTime; loop-wrap; scheduleGuideNotes; then markMisses." },
+
+  { id: 13, type: "data", x: 650, y: 710,
+    name: "markMisses()", ref: "app.js:611-625",
+    desc: "Un-hit, un-missed note past window → missed=true; stats.misses += 1; log; updateStats." },
+];
+
+/* connections: from -> to. side: which edge to leave/enter for routing.
+   label = method/data shape shown on the curve. annot = data-shape note. */
+const conns = [
+  { from: 1, to: 2,  type: "event",  label: "⚡ onmidimessage", annot: "event.data = [status,data1,data2]" },
+  { from: 2, to: 3,  type: "sync",   label: "→ note-on", annot: "scorePlayedNote(pitch, velocity)" },
+  { from: 2, to: 8,  type: "data",   label: "note-off", annot: "command 0x80 / 0x90 vel==0", branch: true },
+  { from: 3, to: 9,  type: "return", label: "← no song", annot: "!app.song || !practiceNotes.length", branch: true },
+  { from: 3, to: 10, type: "return", label: "← wait mode", annot: "deferred path (see wait-mode doc)", branch: true },
+  { from: 3, to: 4,  type: "sync",   label: "→ in-time", annot: "now=currentTime; windowSec=timingWindowMs/1000" },
+  { from: 4, to: 5,  type: "sync",   label: "match", annot: "nearest same-pitch note in window" },
+  { from: 4, to: 6,  type: "sync",   label: "no match", annot: "match === null" },
+  { from: 5, to: 7,  type: "data",   label: "", annot: "stats.hits += 1" },
+  { from: 6, to: 7,  type: "data",   label: "", annot: "stats.wrong += 1" },
+
+  /* miss path — separate async-ish boundary, not key-press driven */
+  { from: 11, to: 12, type: "async", label: "~~> deltaMs", annot: "frame ~16ms; not a key event", branch: true },
+  { from: 12, to: 13, type: "sync",  label: "→ markMisses", annot: "shares app.currentTime clock", branch: true },
+];
+
+/* ============================================================
+   STATE  (per skill spec)
+   ============================================================ */
+const state = {
+  stepTypes: { trigger: true, method: true, service: true, data: true, event: true, external: true, result: true },
+  connTypes: { sync: true, async: true, event: true, data: true, return: true },
+  highlightedStep: null,
+  zoom: 1,
+  pan: { x: 40, y: 30 },
+};
+
+const nodeById = id => nodes.find(n => n.id === id);
+
+/* ============================================================
+   SVG SETUP — defs (arrow markers per connection type)
+   ============================================================ */
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+function buildDefs() {
+  const defs = document.getElementById("defs");
+  defs.innerHTML = "";
+  for (const t in CONN_TYPES) {
+    const m = el("marker", {
+      id: "arrow-" + t, viewBox: "0 0 10 10", refX: "9", refY: "5",
+      markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse",
+    });
+    m.appendChild(el("path", { d: "M0,0 L10,5 L0,10 z", fill: CONN_TYPES[t].color }));
+    defs.appendChild(m);
+  }
+}
+
+/* ============================================================
+   RENDER — connections (bezier) + nodes
+   ============================================================ */
+function nodeVisible(n) { return state.stepTypes[n.type]; }
+function connVisible(c) {
+  if (!state.connTypes[c.type]) return false;
+  return nodeVisible(nodeById(c.from)) && nodeVisible(nodeById(c.to));
+}
+
+function edgePoints(a, b) {
+  /* leave bottom / enter top by default; for side branches leave right / enter left */
+  const aCx = a.x + NODE_W / 2, bCx = b.x + NODE_W / 2;
+  const sameColumn = Math.abs(aCx - bCx) < 40;
+  if (sameColumn) {
+    return { x1: aCx, y1: a.y + NODE_H, x2: bCx, y2: b.y, mode: "v" };
+  }
+  // branch: leave from the right/bottom edge of a toward b
+  const goingRight = bCx > aCx;
+  if (b.y > a.y + NODE_H - 4) {
+    // mostly downward + sideways: leave bottom, enter top
+    return { x1: aCx, y1: a.y + NODE_H, x2: bCx, y2: b.y, mode: "vh" };
+  }
+  // roughly same row sideways: leave side, enter side
+  const x1 = goingRight ? a.x + NODE_W : a.x;
+  const x2 = goingRight ? b.x : b.x + NODE_W;
+  return { x1, y1: a.y + NODE_H / 2, x2, y2: b.y + NODE_H / 2, mode: "h" };
+}
+
+function bezierPath(p) {
+  if (p.mode === "h") {
+    const dx = (p.x2 - p.x1) * 0.5;
+    return `M ${p.x1} ${p.y1} C ${p.x1 + dx} ${p.y1}, ${p.x2 - dx} ${p.y2}, ${p.x2} ${p.y2}`;
+  }
+  // vertical / vh: control points pull vertically then drift toward target x
+  const dy = Math.max(40, (p.y2 - p.y1) * 0.5);
+  return `M ${p.x1} ${p.y1} C ${p.x1} ${p.y1 + dy}, ${p.x2} ${p.y2 - dy}, ${p.x2} ${p.y2}`;
+}
+
+function renderConnections() {
+  const layer = document.getElementById("connLayer");
+  layer.innerHTML = "";
+  for (const c of conns) {
+    if (!connVisible(c)) continue;
+    const a = nodeById(c.from), b = nodeById(c.to);
+    const ct = CONN_TYPES[c.type];
+    const p = edgePoints(a, b);
+    const d = bezierPath(p);
+
+    const hl = state.highlightedStep && (c.from === state.highlightedStep || c.to === state.highlightedStep);
+
+    const path = el("path", {
+      d, fill: "none",
+      stroke: ct.color,
+      "stroke-width": hl ? 3 : 1.8,
+      "stroke-dasharray": ct.dash === "0" ? "" : ct.dash,
+      "marker-end": "url(#arrow-" + c.type + ")",
+      opacity: hl ? 1 : (state.highlightedStep ? 0.32 : 0.85),
+    });
+    layer.appendChild(path);
+
+    // midpoint label + data annotation
+    const mx = (p.x1 + p.x2) / 2;
+    const my = (p.y1 + p.y2) / 2;
+    if (c.label) {
+      const t = el("text", { x: mx + 6, y: my - 3, class: "conn-label" });
+      t.textContent = c.label;
+      layer.appendChild(t);
+    }
+    if (c.annot) {
+      const showStrong = hl;
+      const t = el("text", {
+        x: mx + 6, y: my + (c.label ? 10 : 0),
+        class: "data-annot",
+        opacity: showStrong ? 1 : (state.highlightedStep ? 0.25 : 0.7),
+        "font-weight": showStrong ? 600 : 400,
+      });
+      t.textContent = c.annot;
+      layer.appendChild(t);
+    }
+  }
+}
+
+function wrapText(str, max) {
+  if (str.length <= max) return [str];
+  const words = str.split(/([ ()])/).filter(Boolean);
+  const lines = []; let cur = "";
+  for (const w of words) {
+    if ((cur + w).length > max && cur) { lines.push(cur); cur = w.trimStart(); }
+    else cur += w;
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, 2);
+}
+
+function renderNodes() {
+  const layer = document.getElementById("nodeLayer");
+  layer.innerHTML = "";
+  for (const n of nodes) {
+    if (!nodeVisible(n)) continue;
+    const nt = NODE_TYPES[n.type];
+    const g = el("g", { class: "node-group" + (state.highlightedStep === n.id ? " highlight" : ""), "data-id": n.id });
+    if (state.highlightedStep && state.highlightedStep !== n.id) g.setAttribute("opacity", "0.5");
+
+    // type top-border accent
+    g.appendChild(el("rect", { class: "node-rect", x: n.x, y: n.y, width: NODE_W, height: NODE_H, rx: 8,
+      fill: nt.fill, stroke: nt.stroke, "stroke-width": 2 }));
+    g.appendChild(el("rect", { x: n.x, y: n.y, width: NODE_W, height: 4, rx: 2, fill: nt.stroke }));
+
+    // badge circle (step number) top-left
+    g.appendChild(el("circle", { cx: n.x + 13, cy: n.y + 16, r: 10, fill: "#ffffff", stroke: nt.stroke, "stroke-width": 1.5 }));
+    const bt = el("text", { x: n.x + 13, y: n.y + 20, "text-anchor": "middle", class: "node-badge-num" });
+    bt.textContent = n.id;
+    g.appendChild(bt);
+
+    // label (wrapped up to 2 lines)
+    const labelLines = wrapText(n.name, 26);
+    labelLines.forEach((ln, i) => {
+      const t = el("text", { x: n.x + 30, y: n.y + 19 + i * 13, class: "node-label" });
+      t.textContent = ln;
+      g.appendChild(t);
+    });
+
+    // file:line subtitle
+    const sub = el("text", { x: n.x + 30, y: n.y + NODE_H - 8, class: "node-sub" });
+    sub.textContent = n.ref;
+    g.appendChild(sub);
+
+    g.addEventListener("click", (ev) => { ev.stopPropagation(); toggleHighlight(n.id); });
+    layer.appendChild(g);
+  }
+}
+
+/* ============================================================
+   STEP LIST (sidebar)
+   ============================================================ */
+function renderStepList() {
+  const ul = document.getElementById("stepList");
+  ul.innerHTML = "";
+  for (const n of nodes) {
+    const li = document.createElement("li");
+    if (state.highlightedStep === n.id) li.classList.add("active");
+    const nt = NODE_TYPES[n.type];
+    const num = document.createElement("span");
+    num.className = "num";
+    num.style.background = nt.fill;
+    num.style.border = "1.5px solid " + nt.stroke;
+    num.textContent = n.id;
+    const body = document.createElement("div");
+    body.className = "body";
+    body.innerHTML = `<div class="name">${n.name}</div><div class="ref">${n.ref}</div>`;
+    li.appendChild(num); li.appendChild(body);
+    li.addEventListener("click", () => toggleHighlight(n.id));
+    ul.appendChild(li);
+  }
+}
+
+/* ============================================================
+   FILTERS
+   ============================================================ */
+function renderFilters() {
+  const tf = document.getElementById("typeFilters");
+  tf.innerHTML = "";
+  for (const t in NODE_TYPES) {
+    const row = document.createElement("div"); row.className = "filter-row";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = state.stepTypes[t];
+    cb.addEventListener("change", () => { state.stepTypes[t] = cb.checked; updateAll(); });
+    const sw = document.createElement("span"); sw.className = "swatch";
+    sw.style.background = NODE_TYPES[t].fill; sw.style.borderColor = NODE_TYPES[t].stroke;
+    const lab = document.createElement("label"); lab.textContent = NODE_TYPES[t].label;
+    lab.addEventListener("click", () => { cb.checked = !cb.checked; state.stepTypes[t] = cb.checked; updateAll(); });
+    row.appendChild(cb); row.appendChild(sw); row.appendChild(lab);
+    tf.appendChild(row);
+  }
+  const cf = document.getElementById("connFilters");
+  cf.innerHTML = "";
+  for (const t in CONN_TYPES) {
+    const row = document.createElement("div"); row.className = "filter-row";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = state.connTypes[t];
+    cb.addEventListener("change", () => { state.connTypes[t] = cb.checked; updateAll(); });
+    const sw = document.createElement("span"); sw.className = "swatch line";
+    sw.style.borderTopColor = CONN_TYPES[t].color;
+    sw.style.borderTopStyle = (t === "sync") ? "solid" : "dashed";
+    const lab = document.createElement("label");
+    lab.textContent = CONN_TYPES[t].label + (CONN_TYPES[t].sym ? "  " + CONN_TYPES[t].sym : "");
+    lab.addEventListener("click", () => { cb.checked = !cb.checked; state.connTypes[t] = cb.checked; updateAll(); });
+    row.appendChild(cb); row.appendChild(sw); row.appendChild(lab);
+    cf.appendChild(row);
+  }
+}
+
+/* ============================================================
+   LEGEND
+   ============================================================ */
+function renderLegend() {
+  const lg = document.getElementById("legend");
+  let html = '<div class="lg-title">Node types</div><div class="lg-grid">';
+  for (const t in NODE_TYPES) {
+    html += `<div class="lg-row"><span class="swatch" style="background:${NODE_TYPES[t].fill};border-color:${NODE_TYPES[t].stroke}"></span>${NODE_TYPES[t].label}</div>`;
+  }
+  html += '</div><div class="lg-title" style="margin-top:8px">Connections</div>';
+  for (const t in CONN_TYPES) {
+    html += `<div class="lg-row"><span class="swatch line" style="border-top:3px ${t === "sync" ? "solid" : "dashed"} ${CONN_TYPES[t].color};width:18px"></span>${CONN_TYPES[t].label} ${CONN_TYPES[t].sym}</div>`;
+  }
+  lg.innerHTML = html;
+}
+
+/* ============================================================
+   HIGHLIGHT / NAV
+   ============================================================ */
+function toggleHighlight(id) {
+  state.highlightedStep = (state.highlightedStep === id) ? null : id;
+  updateAll();
+  if (state.highlightedStep) centerOnNode(id);
+}
+function stepTo(id) {
+  state.highlightedStep = id;
+  updateAll();
+  centerOnNode(id);
+}
+function centerOnNode(id) {
+  const n = nodeById(id);
+  if (!n) return;
+  const wrap = document.getElementById("canvasWrap");
+  const cx = n.x + NODE_W / 2, cy = n.y + NODE_H / 2;
+  state.pan.x = wrap.clientWidth / 2 - cx * state.zoom;
+  state.pan.y = wrap.clientHeight / 2 - cy * state.zoom;
+  applyTransform();
+}
+
+/* ============================================================
+   ZOOM / PAN
+   ============================================================ */
+function applyTransform() {
+  document.getElementById("viewport").setAttribute(
+    "transform", `translate(${state.pan.x},${state.pan.y}) scale(${state.zoom})`);
+}
+function setZoom(z, cx, cy) {
+  const wrap = document.getElementById("canvasWrap");
+  cx = cx ?? wrap.clientWidth / 2;
+  cy = cy ?? wrap.clientHeight / 2;
+  const wx = (cx - state.pan.x) / state.zoom;
+  const wy = (cy - state.pan.y) / state.zoom;
+  state.zoom = Math.min(2.5, Math.max(0.3, z));
+  state.pan.x = cx - wx * state.zoom;
+  state.pan.y = cy - wy * state.zoom;
+  applyTransform();
+}
+function resetView() {
+  state.zoom = 0.85;
+  const wrap = document.getElementById("canvasWrap");
+  state.pan.x = 40; state.pan.y = 24;
+  applyTransform();
+}
+
+/* ============================================================
+   MASTER UPDATE
+   ============================================================ */
+function updateAll() {
+  renderConnections();
+  renderNodes();
+  renderStepList();
+}
+
+/* ============================================================
+   INIT + EVENT WIRING
+   ============================================================ */
+function init() {
+  buildDefs();
+  renderFilters();
+  renderLegend();
+  updateAll();
+  resetView();
+
+  // zoom buttons
+  document.getElementById("zoomIn").onclick = () => setZoom(state.zoom * 1.2);
+  document.getElementById("zoomOut").onclick = () => setZoom(state.zoom / 1.2);
+  document.getElementById("zoomReset").onclick = () => { resetView(); };
+
+  // wheel zoom
+  const svg = document.getElementById("svg");
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const f = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    setZoom(state.zoom * f, e.clientX - rect.left, e.clientY - rect.top);
+  }, { passive: false });
+
+  // drag pan
+  let dragging = false, sx = 0, sy = 0, px = 0, py = 0;
+  svg.addEventListener("mousedown", (e) => {
+    dragging = true; svg.classList.add("grabbing");
+    sx = e.clientX; sy = e.clientY; px = state.pan.x; py = state.pan.y;
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    state.pan.x = px + (e.clientX - sx);
+    state.pan.y = py + (e.clientY - sy);
+    applyTransform();
+  });
+  window.addEventListener("mouseup", () => { dragging = false; svg.classList.remove("grabbing"); });
+  // click empty background clears highlight
+  svg.addEventListener("click", (e) => {
+    if (e.target === svg || e.target.id === "viewport") {
+      if (state.highlightedStep !== null) { state.highlightedStep = null; updateAll(); }
+    }
+  });
+
+  // keyboard navigation
+  window.addEventListener("keydown", (e) => {
+    const ids = nodes.map(n => n.id);
+    if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+      e.preventDefault();
+      const cur = state.highlightedStep;
+      const idx = cur ? ids.indexOf(cur) : -1;
+      stepTo(ids[Math.min(ids.length - 1, idx + 1)]);
+    } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+      e.preventDefault();
+      const cur = state.highlightedStep;
+      const idx = cur ? ids.indexOf(cur) : ids.length;
+      stepTo(ids[Math.max(0, idx - 1)]);
+    } else if (e.key >= "1" && e.key <= "9") {
+      const id = parseInt(e.key, 10);
+      if (nodeById(id)) stepTo(id);
+    } else if (e.key === "0" || e.key === "Escape") {
+      state.highlightedStep = null; updateAll(); resetView();
+    } else if (e.key === "+" || e.key === "=") {
+      setZoom(state.zoom * 1.2);
+    } else if (e.key === "-" || e.key === "_") {
+      setZoom(state.zoom / 1.2);
+    }
+  });
+}
+init();
+</script>
+</body>
+</html>

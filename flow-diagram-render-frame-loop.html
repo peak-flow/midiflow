@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flow Diagram — render-frame-loop</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0d1117;
+    color: #c9d1d9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+  #app { display: flex; height: 100vh; width: 100vw; }
+
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 320px;
+    min-width: 320px;
+    background: #161b22;
+    border-right: 1px solid #30363d;
+    height: 100%;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  #sidebar h1 {
+    font-size: 17px;
+    color: #f0f6fc;
+    margin-bottom: 4px;
+    letter-spacing: -0.2px;
+  }
+  #sidebar .subtitle {
+    font-size: 11px;
+    color: #8b949e;
+    margin-bottom: 14px;
+    line-height: 1.4;
+  }
+  .meta-box {
+    background: #0d1117;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    font-size: 11.5px;
+    line-height: 1.7;
+  }
+  .meta-box .row { display: flex; gap: 6px; }
+  .meta-box .k { color: #8b949e; min-width: 72px; }
+  .meta-box .v { color: #c9d1d9; flex: 1; }
+  .meta-box .v code { color: #79c0ff; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 10.5px; }
+
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #8b949e;
+    margin: 16px 0 8px;
+    font-weight: 600;
+  }
+  .filter-group { display: flex; flex-direction: column; gap: 5px; }
+  .filter-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    padding: 3px 4px;
+    border-radius: 4px;
+    user-select: none;
+  }
+  .filter-row:hover { background: #21262d; }
+  .filter-row input { cursor: pointer; }
+  .swatch {
+    width: 12px; height: 12px; border-radius: 3px;
+    border: 1.5px solid; flex-shrink: 0;
+  }
+  .filter-row .label { font-size: 12px; }
+  .filter-row .conn-line {
+    width: 22px; height: 0; flex-shrink: 0;
+    border-top: 3px solid;
+  }
+
+  #step-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .step-item {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    padding: 7px 9px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    background: #0d1117;
+  }
+  .step-item:hover { background: #21262d; border-color: #30363d; }
+  .step-item.active { background: #1f2937; border-color: #58a6ff; }
+  .step-num {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: #21262d; color: #c9d1d9;
+    font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; border: 1.5px solid #484f58;
+  }
+  .step-item.active .step-num { background: #58a6ff; color: #0d1117; border-color: #58a6ff; }
+  .step-body { flex: 1; min-width: 0; }
+  .step-name { font-size: 12px; color: #e6edf3; font-weight: 500; }
+  .step-ref {
+    font-size: 10px; color: #6e7681;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    margin-top: 1px;
+  }
+  .step-branch {
+    display: inline-block; font-size: 9px; padding: 0 5px;
+    border-radius: 8px; margin-left: 4px; vertical-align: middle;
+    font-weight: 700; letter-spacing: 0.4px;
+  }
+  .branch-timing { background: rgba(248,113,113,0.18); color: #fca5a5; }
+  .branch-render { background: rgba(167,139,250,0.18); color: #c4b5fd; }
+
+  /* ---------- Canvas area ---------- */
+  #canvas-wrap { flex: 1; position: relative; overflow: hidden; background: #0d1117; }
+  #svg { width: 100%; height: 100%; cursor: grab; display: block; }
+  #svg.panning { cursor: grabbing; }
+
+  #zoom-controls {
+    position: absolute; top: 14px; right: 14px;
+    display: flex; gap: 6px; z-index: 10;
+  }
+  #zoom-controls button {
+    width: 34px; height: 34px;
+    background: #161b22; color: #c9d1d9;
+    border: 1px solid #30363d; border-radius: 7px;
+    font-size: 16px; cursor: pointer; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #zoom-controls button:hover { background: #21262d; border-color: #58a6ff; }
+  #zoom-controls button#reset { font-size: 11px; width: auto; padding: 0 10px; }
+
+  #legend {
+    position: absolute; bottom: 14px; left: 14px;
+    background: rgba(22,27,34,0.92);
+    border: 1px solid #30363d; border-radius: 8px;
+    padding: 10px 12px; z-index: 10;
+    font-size: 10.5px; max-width: 260px;
+    backdrop-filter: blur(4px);
+  }
+  #legend .legend-title { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #8b949e; margin-bottom: 6px; font-weight: 600; }
+  #legend .legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; }
+  #legend .legend-item { display: flex; align-items: center; gap: 6px; }
+  #legend .legend-sw { width: 11px; height: 11px; border-radius: 3px; border: 1.5px solid; flex-shrink: 0; }
+
+  #hint {
+    position: absolute; bottom: 14px; right: 14px;
+    background: rgba(22,27,34,0.92);
+    border: 1px solid #30363d; border-radius: 8px;
+    padding: 8px 11px; z-index: 10;
+    font-size: 10.5px; color: #8b949e; line-height: 1.6;
+    backdrop-filter: blur(4px);
+  }
+  #hint kbd {
+    background: #21262d; border: 1px solid #484f58; border-radius: 3px;
+    padding: 0 4px; font-size: 9.5px; color: #c9d1d9;
+    font-family: ui-monospace, monospace;
+  }
+
+  /* SVG node styling */
+  .node { cursor: pointer; }
+  .node rect.node-box { transition: filter 0.12s; }
+  .node.hl rect.node-box { stroke-width: 3.5; filter: brightness(1.22) drop-shadow(0 0 8px rgba(88,166,255,0.5)); }
+  .node.dim { opacity: 0.18; }
+  .node-label { fill: #0d1117; font-size: 12.5px; font-weight: 600; pointer-events: none; }
+  .node-sub { fill: #3a3f47; font-size: 9.5px; font-family: ui-monospace, "SF Mono", Menlo, monospace; pointer-events: none; }
+  .node.hl .node-sub { fill: #2a2f37; }
+  .badge-circle { fill: #0d1117; stroke-width: 1.5; }
+  .badge-text { fill: #e6edf3; font-size: 10px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+  .conn-label { fill: #8b949e; font-size: 9px; font-style: italic; pointer-events: none; }
+  .data-annot { fill: #8b949e; font-size: 9px; font-style: italic; pointer-events: none; }
+  .node.hl ~ .data-annot { fill: #c9d1d9; }
+  .conn.dim { opacity: 0.12; }
+  .branch-band-label { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <h1>render-frame-loop</h1>
+    <div class="subtitle">Per-frame transport advance + canvas redraw — the always-running <code>requestAnimationFrame</code> loop.</div>
+
+    <div class="meta-box">
+      <div class="row"><span class="k">Trigger</span><span class="v">Bootstrap <code>requestAnimationFrame(animationLoop)</code> <code>app.js:1139</code>, self-rescheduled each frame <code>app.js:786</code></span></div>
+      <div class="row"><span class="k">End State</span><span class="v"><code>app.currentTime</code> advanced by frame delta, canvas fully repainted, next frame queued</span></div>
+      <div class="row"><span class="k">Steps</span><span class="v">13 nodes · 32 verified / 4 inferred refs</span></div>
+      <div class="row"><span class="k">Language</span><span class="v">JavaScript (browser, no build step)</span></div>
+    </div>
+
+    <div class="section-title">Step Type Filters</div>
+    <div class="filter-group" id="type-filters"></div>
+
+    <div class="section-title">Connection Type Filters</div>
+    <div class="filter-group" id="conn-filters"></div>
+
+    <div class="section-title">Steps</div>
+    <div id="step-list"></div>
+  </aside>
+
+  <div id="canvas-wrap">
+    <div id="zoom-controls">
+      <button id="zoom-in" title="Zoom in">+</button>
+      <button id="zoom-out" title="Zoom out">−</button>
+      <button id="reset" title="Reset view">reset</button>
+    </div>
+    <svg id="svg"></svg>
+    <div id="legend">
+      <div class="legend-title">Node Types</div>
+      <div class="legend-grid" id="legend-grid"></div>
+    </div>
+    <div id="hint">
+      <kbd>↑</kbd><kbd>↓</kbd> step · <kbd>1</kbd>–<kbd>9</kbd> jump · <kbd>0</kbd> clear<br>
+      drag to pan · wheel / <kbd>+</kbd><kbd>−</kbd> zoom
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== THEME (dark) ===================== */
+const NODE_TYPES = {
+  trigger:  { fill: "#fef3c7", stroke: "#f59e0b", label: "trigger" },
+  method:   { fill: "#dbeafe", stroke: "#60a5fa", label: "method" },
+  service:  { fill: "#f3e8ff", stroke: "#a78bfa", label: "service" },
+  data:     { fill: "#fce7f3", stroke: "#f472b6", label: "data" },
+  event:    { fill: "#fee2e2", stroke: "#f87171", label: "event" },
+  external: { fill: "#d1fae5", stroke: "#34d399", label: "external" },
+  result:   { fill: "#e0e7ff", stroke: "#818cf8", label: "result" },
+};
+const CONN_TYPES = {
+  sync:   { color: "#3b82f6", dash: "",     label: "sync → (method call)" },
+  async:  { color: "#f97316", dash: "8,4",  label: "async ~~>" },
+  event:  { color: "#ef4444", dash: "4,4",  label: "event ⚡" },
+  data:   { color: "#10b981", dash: "6,3",  label: "data (read/write)" },
+  return: { color: "#6b7280", dash: "2,4",  label: "return ←" },
+};
+
+/* ===================== NODES ===================== */
+/* Coordinates: TIMING branch left-ish, RENDER branch right.
+   Main spine: animationLoop centered (x ~430), forks down into two parallel columns. */
+const NODES = [
+  { id:0, n:"requestAnimationFrame(animationLoop)", ref:"app.js:1139", type:"trigger",
+    x:300, y:30, w:260, h:48, branch:null,
+    desc:"Bootstrap (one-time). The very last statement in app.js schedules the first frame; from then the loop self-sustains.",
+    data:"in: none · out: 1 queued rAF callback" },
+
+  { id:1, n:"animationLoop(frameMs)", ref:"app.js:781-787", type:"method",
+    x:300, y:128, w:260, h:54, branch:null,
+    desc:"Entry. deltaMs = min(100, frameMs − app.lastFrameMs) — clamped so a janky/backgrounded tab can't jump the playhead. Stores app.lastFrameMs, then calls updateTransport → draw → rAF.",
+    data:"in: frameMs (DOMHighResTimeStamp) · out: deltaMs 0–100ms" },
+
+  /* TIMING branch (left) */
+  { id:2, n:"updateTransport(deltaMs)", ref:"app.js:712-727", type:"method",
+    x:120, y:250, w:236, h:54, branch:"TIMING",
+    desc:"Advance the playhead. No-op when not playing OR mode === 'wait'. Core: app.currentTime += (deltaMs/1000)*app.speed. Loop-wrap @ loopEnd snaps to loopStart and clears scheduledGuideIds.",
+    data:"reads app.speed / loopStart / loopEnd · mutates app.currentTime (s)" },
+
+  { id:3, n:"scheduleGuideNotes()", ref:"app.js:729-740", type:"event",
+    x:90, y:362, w:226, h:50, branch:"TIMING",
+    desc:"Any practice note whose startSec falls in (previousTime, currentTime] gets one Web Audio guide tone via pulseGuide. Skips the loop-wrap frame (currentTime < previousTime). Gated on guide-audio checkbox + audioContext.",
+    data:"reads app.practiceNotes / scheduledGuideIds" },
+
+  { id:4, n:"markMisses()", ref:"app.js:611-625", type:"data",
+    x:120, y:466, w:236, h:50, branch:"TIMING",
+    desc:"Each frame, any un-hit/un-missed note whose startSec fell further behind the playhead than timingWindowMs (default 120ms) is flagged missed; miss tally + event log + stats DOM updated. Render-loop side of scoring.",
+    data:"mutates note.missed · app.stats.misses++ · stats DOM" },
+
+  /* External (off TIMING) */
+  { id:5, n:"pulseGuide()  ⟶ Web Audio", ref:"app.js:737", type:"external",
+    x:-60, y:362, w:178, h:50, branch:"TIMING",
+    desc:"Oscillator tone scheduled on the Web Audio context (separate guide-audio concern). Reached only from scheduleGuideNotes.",
+    data:"in: pitch, duration, gain · out: audible tone" },
+
+  /* RENDER branch (right) */
+  { id:6, n:"draw()", ref:"app.js:789-807", type:"method",
+    x:560, y:250, w:230, h:54, branch:"RENDER",
+    desc:"Orchestrate the canvas repaint — runs EVERY frame regardless of play state (outside the isPlaying guard). Computes layout (hitLineY, pixelsPerSecond = max(85, height*0.18)), clears+fills, then 6 sub-draws in painter order.",
+    data:"reads canvas dims, app.currentTime, app.practiceNotes · out: repainted canvas" },
+
+  { id:7, n:"resizeCanvasForDisplay()", ref:"app.js:925-934", type:"data",
+    x:560, y:356, w:230, h:46, branch:"RENDER",
+    desc:"HiDPI backing store. Sizes canvas to CSS box × devicePixelRatio (min 320×320), only writing when the size changed (which also clears it).",
+    data:"out: canvas.width / .height (device px)" },
+
+  { id:8, n:"drawGrid()", ref:"app.js:809-833", type:"service",
+    x:560, y:438, w:230, h:46, branch:"RENDER",
+    desc:"Lanes + per-second rows. Shades black-key lanes, draws a line per whole second. y = hitLineY − (second − app.currentTime)*pixelsPerSecond — currentTime is what scrolls the grid.",
+    data:"uses pitchToX, isBlackKey · reads app.currentTime" },
+
+  { id:9, n:"drawNotes()", ref:"app.js:835-869", type:"service",
+    x:560, y:520, w:230, h:46, branch:"RENDER",
+    desc:"Falling note rectangles. Each note projected via the same currentTime-relative formula; off-screen skipped. Color: green=hit, red=missed, else track color — where markMisses' flags become visible.",
+    data:"uses pitchToX, roundRect · reads app.practiceNotes" },
+
+  { id:10, n:"drawHitLine / drawKeyboard / drawOverlay", ref:"app.js:871-923", type:"service",
+    x:540, y:602, w:270, h:50, branch:"RENDER",
+    desc:"drawHitLine: gold target line+band. drawKeyboard: 88-key strip, held keys (activeInputNotes) glow teal. drawOverlay: 'Load a MIDI file…' prompt, early-returns when a song is loaded (nothing during practice).",
+    data:"reads activeInputNotes, app.song, practiceNotes" },
+
+  { id:11, n:"updateClock()", ref:"app.js:955-960", type:"data",
+    x:560, y:688, w:230, h:50, branch:"RENDER",
+    desc:"Writes formatTime(currentTime) to #clockLabel every frame; refreshes #nextLabel only when performance.now() % 250 < 16 (frame-rate-dependent throttle — Known Issue #3).",
+    data:"out: #clockLabel (every frame) · #nextLabel (throttled)" },
+
+  /* Re-loop merge node */
+  { id:12, n:"requestAnimationFrame(animationLoop)", ref:"app.js:786", type:"result",
+    x:300, y:800, w:280, h:50, branch:null,
+    desc:"Re-loop. The final statement of animationLoop re-queues itself — the loop never stops once bootstrapped. Pausing flips app.isPlaying (updateTransport no-ops) but draw() keeps running.",
+    data:"out: next frame queued ⟳ back to step 1" },
+];
+
+/* ===================== CONNECTIONS ===================== */
+/* type: connection type; label: shown midway; annot: data shape */
+const CONNS = [
+  { from:0,  to:1,  type:"sync",   label:"first frame",  annot:"" },
+  { from:1,  to:2,  type:"sync",   label:"updateTransport(deltaMs)", annot:"deltaMs 0–100ms" },
+  { from:1,  to:6,  type:"sync",   label:"draw()", annot:"" },
+  { from:2,  to:3,  type:"event",  label:"⚡ scheduleGuideNotes", annot:"(prevTime, currentTime)" },
+  { from:2,  to:4,  type:"sync",   label:"markMisses()", annot:"" },
+  { from:3,  to:5,  type:"event",  label:"⚡ pulseGuide", annot:"pitch, dur, gain" },
+  { from:6,  to:7,  type:"sync",   label:"resize", annot:"" },
+  { from:7,  to:8,  type:"sync",   label:"", annot:"" },
+  { from:8,  to:9,  type:"sync",   label:"", annot:"" },
+  { from:9,  to:10, type:"sync",   label:"", annot:"" },
+  { from:10, to:11, type:"sync",   label:"updateClock()", annot:"" },
+  /* merge back to re-loop */
+  { from:4,  to:12, type:"sync",   label:"", annot:"" },
+  { from:11, to:12, type:"sync",   label:"", annot:"" },
+  /* re-loop arrow back to top */
+  { from:12, to:1,  type:"async",  label:"~~> requestAnimationFrame ⟳", annot:"re-loop @ ~60fps" },
+];
+
+/* ===================== STATE ===================== */
+const state = {
+  stepTypes: { trigger:true, method:true, service:true, data:true, event:true, external:true, result:true },
+  connTypes: { sync:true, async:true, event:true, data:true, return:true },
+  highlightedStep: null,
+  zoom: 0.92,
+  pan: { x: 60, y: 20 },
+};
+
+const VIEW_W = 880, VIEW_H = 880;
+const svg = document.getElementById("svg");
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, attrs) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+const nodeById = id => NODES.find(n => n.id === id);
+
+/* ===================== RENDER DIAGRAM ===================== */
+function renderDiagram() {
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  svg.setAttribute("viewBox", `0 0 ${VIEW_W} ${VIEW_H}`);
+
+  // defs with arrow markers per connection type
+  const defs = el("defs", {});
+  for (const t in CONN_TYPES) {
+    const m = el("marker", { id:`arrow-${t}`, viewBox:"0 0 10 10", refX:"9", refY:"5",
+      markerWidth:"7", markerHeight:"7", orient:"auto-start-reverse" });
+    const p = el("path", { d:"M0,0 L10,5 L0,10 z", fill:CONN_TYPES[t].color });
+    m.appendChild(p); defs.appendChild(m);
+  }
+  svg.appendChild(defs);
+
+  // root transform group (zoom + pan)
+  const g = el("g", { transform:`translate(${state.pan.x},${state.pan.y}) scale(${state.zoom})` });
+  svg.appendChild(g);
+
+  // branch bands
+  const tBand = el("rect", { x:-110, y:228, width:480, height:312, rx:14,
+    fill:"rgba(248,113,113,0.05)", stroke:"rgba(248,113,113,0.25)", "stroke-dasharray":"6,5", "stroke-width":1 });
+  const rBand = el("rect", { x:516, y:228, width:300, height:534, rx:14,
+    fill:"rgba(167,139,250,0.05)", stroke:"rgba(167,139,250,0.25)", "stroke-dasharray":"6,5", "stroke-width":1 });
+  g.appendChild(tBand); g.appendChild(rBand);
+  const tLbl = el("text", { x:-100, y:248, class:"branch-band-label", fill:"rgba(252,165,165,0.65)" });
+  tLbl.textContent = "TIMING"; g.appendChild(tLbl);
+  const rLbl = el("text", { x:700, y:248, class:"branch-band-label", fill:"rgba(196,181,253,0.65)", "text-anchor":"end" });
+  rLbl.textContent = "RENDER"; g.appendChild(rLbl);
+
+  // connections (drawn first, under nodes)
+  for (const c of CONNS) {
+    const visible = state.connTypes[c.type] &&
+      state.stepTypes[nodeById(c.from).type] && state.stepTypes[nodeById(c.to).type];
+    const ct = CONN_TYPES[c.type];
+    const a = nodeById(c.from), b = nodeById(c.to);
+
+    const path = el("path", {
+      d: bezier(a, b, c),
+      fill:"none",
+      stroke: ct.color,
+      "stroke-width": 2,
+      "stroke-dasharray": ct.dash,
+      "marker-end": `url(#arrow-${c.type})`,
+      class: "conn" + (visible ? "" : " dim"),
+    });
+    g.appendChild(path);
+
+    if (visible && (c.label || c.annot)) {
+      const mid = bezierMid(a, b, c);
+      if (c.label) {
+        const t = el("text", { x:mid.x, y:mid.y - 2, class:"conn-label", "text-anchor":"middle" });
+        t.textContent = c.label; g.appendChild(t);
+      }
+      if (c.annot) {
+        const t = el("text", { x:mid.x, y:mid.y + 10, class:"data-annot", "text-anchor":"middle" });
+        t.textContent = c.annot; g.appendChild(t);
+      }
+    }
+  }
+
+  // nodes
+  for (const node of NODES) {
+    const typeVisible = state.stepTypes[node.type];
+    const isHl = state.highlightedStep === node.id;
+    const ng = el("g", { class:"node" + (isHl ? " hl" : "") + (typeVisible ? "" : " dim"),
+      transform:`translate(${node.x},${node.y})` });
+    ng.addEventListener("click", () => toggleHighlight(node.id));
+
+    const nt = NODE_TYPES[node.type];
+    const box = el("rect", { x:0, y:0, width:node.w, height:node.h, rx:9,
+      fill:nt.fill, stroke:nt.stroke, "stroke-width":1.8, class:"node-box" });
+    ng.appendChild(box);
+    // type top border accent
+    const accent = el("rect", { x:0, y:0, width:node.w, height:4, rx:2, fill:nt.stroke, opacity:0.9 });
+    ng.appendChild(accent);
+
+    // label
+    const lbl = el("text", { x:14, y:node.h/2 - 4, class:"node-label" });
+    lbl.textContent = node.n; ng.appendChild(lbl);
+    // ref subtitle
+    const sub = el("text", { x:14, y:node.h/2 + 12, class:"node-sub" });
+    sub.textContent = node.ref; ng.appendChild(sub);
+
+    // step badge
+    const bc = el("circle", { cx:0, cy:0, r:11, class:"badge-circle", stroke:nt.stroke });
+    ng.appendChild(bc);
+    const bt = el("text", { x:0, y:3.5, class:"badge-text" });
+    bt.textContent = node.id; ng.appendChild(bt);
+
+    g.appendChild(ng);
+  }
+}
+
+/* bezier path: top-to-bottom oriented. */
+function bezier(a, b, c) {
+  // anchor points
+  let sx, sy, ex, ey;
+  // re-loop special: from re-loop node up to animationLoop, route around the right
+  if (c.from === 12 && c.to === 1) {
+    sx = a.x + a.w; sy = a.y + a.h/2;
+    ex = b.x + b.w; ey = b.y + b.h/2;
+    const bend = 870;
+    return `M${sx},${sy} C${bend},${sy} ${bend},${ey} ${ex},${ey}`;
+  }
+  // default: bottom of A to top of B
+  sx = a.x + a.w/2; sy = a.y + a.h;
+  ex = b.x + b.w/2; ey = b.y;
+  // if same-ish column, straight-ish vertical
+  const dy = ey - sy;
+  const c1 = sy + dy * 0.45;
+  const c2 = ey - dy * 0.45;
+  return `M${sx},${sy} C${sx},${c1} ${ex},${c2} ${ex},${ey}`;
+}
+function bezierMid(a, b, c) {
+  if (c.from === 12 && c.to === 1) {
+    return { x: 836, y: (a.y + a.h/2 + b.y + b.h/2)/2 };
+  }
+  const sx = a.x + a.w/2, sy = a.y + a.h;
+  const ex = b.x + b.w/2, ey = b.y;
+  return { x:(sx+ex)/2, y:(sy+ey)/2 + 2 };
+}
+
+/* ===================== STEP LIST ===================== */
+function renderStepList() {
+  const list = document.getElementById("step-list");
+  list.innerHTML = "";
+  for (const node of NODES) {
+    const item = document.createElement("div");
+    item.className = "step-item" + (state.highlightedStep === node.id ? " active" : "");
+    const num = document.createElement("div");
+    num.className = "step-num"; num.textContent = node.id;
+    const body = document.createElement("div");
+    body.className = "step-body";
+    const name = document.createElement("div");
+    name.className = "step-name";
+    name.textContent = node.n;
+    if (node.branch) {
+      const b = document.createElement("span");
+      b.className = "step-branch " + (node.branch === "TIMING" ? "branch-timing" : "branch-render");
+      b.textContent = node.branch;
+      name.appendChild(b);
+    }
+    const ref = document.createElement("div");
+    ref.className = "step-ref"; ref.textContent = node.ref;
+    body.appendChild(name); body.appendChild(ref);
+    item.appendChild(num); item.appendChild(body);
+    item.addEventListener("click", () => toggleHighlight(node.id));
+    list.appendChild(item);
+  }
+}
+
+/* ===================== HIGHLIGHT ===================== */
+function toggleHighlight(id) {
+  state.highlightedStep = (state.highlightedStep === id) ? null : id;
+  if (state.highlightedStep !== null) centerOnNode(id);
+  updateAll();
+}
+function centerOnNode(id) {
+  const node = nodeById(id);
+  const cx = (node.x + node.w/2) * state.zoom;
+  const cy = (node.y + node.h/2) * state.zoom;
+  const rect = svg.getBoundingClientRect();
+  const vbScaleX = VIEW_W / rect.width, vbScaleY = VIEW_H / rect.height;
+  state.pan.x = (rect.width/2) * vbScaleX - cx;
+  state.pan.y = (rect.height/2) * vbScaleY - cy;
+}
+
+/* ===================== FILTERS UI ===================== */
+function buildFilters() {
+  const tf = document.getElementById("type-filters");
+  for (const t in NODE_TYPES) {
+    const row = document.createElement("label");
+    row.className = "filter-row";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = state.stepTypes[t];
+    cb.addEventListener("change", () => { state.stepTypes[t] = cb.checked; updateAll(); });
+    const sw = document.createElement("span");
+    sw.className = "swatch";
+    sw.style.background = NODE_TYPES[t].fill; sw.style.borderColor = NODE_TYPES[t].stroke;
+    const lab = document.createElement("span");
+    lab.className = "label"; lab.textContent = NODE_TYPES[t].label;
+    row.appendChild(cb); row.appendChild(sw); row.appendChild(lab);
+    tf.appendChild(row);
+  }
+  const cf = document.getElementById("conn-filters");
+  for (const t in CONN_TYPES) {
+    const row = document.createElement("label");
+    row.className = "filter-row";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = state.connTypes[t];
+    cb.addEventListener("change", () => { state.connTypes[t] = cb.checked; updateAll(); });
+    const ln = document.createElement("span");
+    ln.className = "conn-line";
+    ln.style.borderTopColor = CONN_TYPES[t].color;
+    ln.style.borderTopStyle = CONN_TYPES[t].dash ? "dashed" : "solid";
+    const lab = document.createElement("span");
+    lab.className = "label"; lab.textContent = CONN_TYPES[t].label;
+    row.appendChild(cb); row.appendChild(ln); row.appendChild(lab);
+    cf.appendChild(row);
+  }
+}
+function buildLegend() {
+  const lg = document.getElementById("legend-grid");
+  for (const t in NODE_TYPES) {
+    const it = document.createElement("div");
+    it.className = "legend-item";
+    const sw = document.createElement("span");
+    sw.className = "legend-sw";
+    sw.style.background = NODE_TYPES[t].fill; sw.style.borderColor = NODE_TYPES[t].stroke;
+    const tx = document.createElement("span"); tx.textContent = NODE_TYPES[t].label;
+    it.appendChild(sw); it.appendChild(tx);
+    lg.appendChild(it);
+  }
+}
+
+/* ===================== ZOOM / PAN ===================== */
+function applyZoom(delta, cx, cy) {
+  const old = state.zoom;
+  let nz = Math.min(2.4, Math.max(0.35, old * delta));
+  // zoom toward cursor (in viewBox coords)
+  const rect = svg.getBoundingClientRect();
+  const vbScaleX = VIEW_W / rect.width, vbScaleY = VIEW_H / rect.height;
+  const px = (cx - rect.left) * vbScaleX, py = (cy - rect.top) * vbScaleY;
+  state.pan.x = px - (px - state.pan.x) * (nz / old);
+  state.pan.y = py - (py - state.pan.y) * (nz / old);
+  state.zoom = nz;
+  renderDiagram();
+}
+document.getElementById("zoom-in").addEventListener("click", () => {
+  const r = svg.getBoundingClientRect(); applyZoom(1.2, r.left + r.width/2, r.top + r.height/2);
+});
+document.getElementById("zoom-out").addEventListener("click", () => {
+  const r = svg.getBoundingClientRect(); applyZoom(1/1.2, r.left + r.width/2, r.top + r.height/2);
+});
+document.getElementById("reset").addEventListener("click", () => {
+  state.zoom = 0.92; state.pan = { x:60, y:20 }; state.highlightedStep = null; updateAll();
+});
+svg.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  applyZoom(e.deltaY < 0 ? 1.1 : 1/1.1, e.clientX, e.clientY);
+}, { passive:false });
+
+// pan via drag
+let dragging = false, last = { x:0, y:0 };
+svg.addEventListener("mousedown", (e) => {
+  dragging = true; last = { x:e.clientX, y:e.clientY }; svg.classList.add("panning");
+});
+window.addEventListener("mousemove", (e) => {
+  if (!dragging) return;
+  const rect = svg.getBoundingClientRect();
+  const vbScaleX = VIEW_W / rect.width, vbScaleY = VIEW_H / rect.height;
+  state.pan.x += (e.clientX - last.x) * vbScaleX;
+  state.pan.y += (e.clientY - last.y) * vbScaleY;
+  last = { x:e.clientX, y:e.clientY };
+  renderDiagram();
+});
+window.addEventListener("mouseup", () => { dragging = false; svg.classList.remove("panning"); });
+
+/* ===================== KEYBOARD NAV ===================== */
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  const max = NODES.length - 1;
+  if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+    e.preventDefault();
+    let cur = state.highlightedStep === null ? -1 : state.highlightedStep;
+    state.highlightedStep = Math.min(max, cur + 1);
+    centerOnNode(state.highlightedStep); updateAll();
+  } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+    e.preventDefault();
+    let cur = state.highlightedStep === null ? NODES.length : state.highlightedStep;
+    state.highlightedStep = Math.max(0, cur - 1);
+    centerOnNode(state.highlightedStep); updateAll();
+  } else if (e.key >= "1" && e.key <= "9") {
+    const id = parseInt(e.key, 10);
+    if (id <= max) { state.highlightedStep = id; centerOnNode(id); updateAll(); }
+  } else if (e.key === "0") {
+    state.highlightedStep = null; updateAll();
+  } else if (e.key === "Escape") {
+    state.highlightedStep = null; updateAll();
+  }
+});
+
+/* ===================== INIT ===================== */
+function updateAll() {
+  renderDiagram();
+  renderStepList();
+}
+buildFilters();
+buildLegend();
+updateAll();
+</script>
+</body>
+</html>

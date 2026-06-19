@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Trainer — Hit-Alert Explorer</title>
+<style>
+  :root {
+    --ui-bg:#0a0c11; --ui-panel:#12151b; --ui-panel-2:#1a1e26; --ui-line:#272d38;
+    --ui-text:#e9edf4; --ui-muted:#97a1b2; --ui-accent:#ff9e2c;
+    --mono: ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --sys: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body { margin:0; background:var(--ui-bg); color:var(--ui-text); font-family:var(--sys); display:grid; grid-template-columns:380px 1fr; height:100vh; overflow:hidden; }
+  .controls { border-right:1px solid var(--ui-line); background:var(--ui-panel); overflow-y:auto; padding:16px 16px 48px; }
+  .controls::-webkit-scrollbar { width:10px; } .controls::-webkit-scrollbar-thumb { background:#262b34; border-radius:6px; }
+  .title { margin:4px 0 2px; font-size:15px; font-weight:700; background:linear-gradient(90deg,#ff9e2c,#ff3000); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .subtitle { margin:0 0 16px; font-size:12px; color:var(--ui-muted); line-height:1.5; }
+  .group { margin-bottom:18px; }
+  .group > h3 { margin:0 0 9px; font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--ui-muted); }
+
+  .alerts { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .alertbtn { border:1px solid var(--ui-line); background:var(--ui-panel-2); color:var(--ui-text); border-radius:8px; padding:9px; cursor:pointer; text-align:left; font-size:12px; font-weight:600; display:flex; flex-direction:column; gap:3px; transition:border-color .12s,transform .05s; }
+  .alertbtn:hover { border-color:var(--ui-accent); }
+  .alertbtn:active { transform:translateY(1px); }
+  .alertbtn.active { border-color:var(--ui-accent); box-shadow:0 0 0 1px var(--ui-accent) inset, 0 0 14px rgba(255,158,44,.25); }
+  .alertbtn .em { font-size:16px; }
+  .alertbtn small { color:var(--ui-muted); font-weight:400; font-size:10px; line-height:1.3; }
+
+  .row { margin-bottom:11px; }
+  .row label { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--ui-muted); margin-bottom:5px; gap:8px; }
+  .row label .val { color:var(--ui-text); font-family:var(--mono); font-size:11px; }
+  input[type="range"] { width:100%; accent-color:var(--ui-accent); margin:0; }
+  select { width:100%; font:inherit; font-size:12px; background:#0f1217; color:var(--ui-text); border:1px solid var(--ui-line); border-radius:6px; padding:6px 8px; }
+  .colorrow { display:flex; align-items:center; gap:9px; margin-bottom:9px; }
+  .colorrow label { flex:1; font-size:12px; color:var(--ui-muted); }
+  .colorrow input[type="color"] { width:34px; height:26px; padding:0; border:1px solid var(--ui-line); border-radius:6px; background:none; cursor:pointer; }
+  .colorrow .hex { font-family:var(--mono); font-size:10.5px; color:var(--ui-muted); width:60px; text-align:right; }
+  .duo { display:flex; gap:10px; } .duo .colorrow { flex:1; margin-bottom:0; }
+  .toggle { display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--ui-muted); margin-bottom:10px; cursor:pointer; }
+  .toggle input { appearance:none; width:34px; height:19px; background:#262b34; border-radius:999px; position:relative; cursor:pointer; transition:background .15s; flex:0 0 auto; }
+  .toggle input:checked { background:var(--ui-accent); }
+  .toggle input::after { content:""; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .toggle input:checked::after { transform:translateX(15px); }
+  details { margin-top:8px; border-top:1px solid var(--ui-line); padding-top:10px; }
+  summary { cursor:pointer; font-size:11px; color:var(--ui-muted); letter-spacing:.05em; text-transform:uppercase; outline:none; }
+  summary::-webkit-details-marker { color:var(--ui-accent); }
+
+  .right { display:grid; grid-template-rows:1fr auto; overflow:hidden; }
+  .preview-wrap { overflow:auto; padding:18px; background:repeating-linear-gradient(45deg,#070809 0 12px,#08090b 12px 24px); }
+  .pv { --pv-text:#fff0e2; --pv-muted:#c39a82; --pv-accent:#ff9e2c; --pv-accent2:#ff3000; --pv-good:#46e08a; --pv-bad:#ff5470; --pv-warn:#ffc24b;
+    --pv-glass-blur:12px; --pv-panel-a:.26; --pv-line:rgba(255,158,44,.30);
+    color:var(--pv-text); border-radius:14px; padding:18px; min-height:100%; box-shadow:0 30px 90px rgba(0,0,0,.6); position:relative; overflow:hidden; font-family:var(--sys); }
+  .pv-topbar { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; padding-bottom:16px; position:relative; z-index:2; }
+  .pv-title { margin:0; font-size:1.9rem; font-weight:800; text-transform:uppercase; background:linear-gradient(90deg,var(--pv-accent),var(--pv-accent2)); -webkit-background-clip:text; background-clip:text; color:transparent; filter:drop-shadow(0 0 10px rgba(255,158,44,.5)); }
+  .pv-strip { display:flex; gap:.5rem; }
+  .pv-pill { border:1px solid var(--pv-line); border-radius:999px; background:rgba(255,255,255,.06); backdrop-filter:blur(var(--pv-glass-blur)); -webkit-backdrop-filter:blur(var(--pv-glass-blur)); color:var(--pv-muted); padding:.35rem .65rem; font-size:.72rem; white-space:nowrap; }
+  .pv-work { display:grid; grid-template-columns:190px 1fr 180px; gap:14px; align-items:stretch; position:relative; z-index:2; }
+  .glass { border:1px solid var(--pv-line); border-radius:14px; background:rgba(255,255,255,var(--pv-panel-a)); background-image:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,0) 60%); backdrop-filter:blur(var(--pv-glass-blur)); -webkit-backdrop-filter:blur(var(--pv-glass-blur)); box-shadow:0 12px 40px rgba(0,0,0,.35),0 0 22px rgba(255,158,44,.22),inset 0 0 0 1px rgba(255,158,44,.18); }
+  .pv-panel { padding:14px; display:flex; flex-direction:column; gap:.7rem; }
+  .pv h2 { margin:0 0 .35rem; font-size:.82rem; color:var(--pv-muted); font-weight:700; }
+  .pv-btnrow { display:flex; gap:.5rem; flex-wrap:wrap; }
+  .pv-btn { flex:1 1 auto; min-height:2.1rem; border:1px solid var(--pv-line); border-radius:10px; background:rgba(255,255,255,.06); color:var(--pv-text); font-size:.78rem; padding:.4rem .5rem; cursor:pointer; }
+  .pv-btn.primary { border-color:color-mix(in srgb,var(--pv-accent) 70%,transparent); color:var(--pv-accent); box-shadow:0 0 14px color-mix(in srgb,var(--pv-accent) 25%,transparent); }
+  .pv-slabel { font-size:.72rem; color:var(--pv-muted); display:flex; align-items:center; gap:.5rem; } .pv-slabel input { flex:1; accent-color:var(--pv-accent); }
+  .pv-badge { font-family:var(--mono); font-size:.66rem; border:1px solid var(--pv-line); border-radius:999px; padding:.15rem .4rem; min-width:2.4rem; text-align:center; }
+  .pv-track-row { display:grid; grid-template-columns:auto 1fr auto; gap:.5rem; align-items:center; border:1px solid var(--pv-line); border-radius:10px; padding:.4rem .5rem; background:rgba(255,255,255,.04); font-size:.74rem; }
+  .pv-dot { width:.7rem; height:.7rem; border-radius:50%; box-shadow:0 0 8px currentColor; } .pv-track-row small { color:var(--pv-muted); }
+  .pv-stage { display:grid; grid-template-rows:auto 1fr; overflow:hidden; min-height:380px; padding:0; }
+  .pv-toolbar { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--pv-line); padding:.55rem .8rem; color:var(--pv-muted); font-size:.78rem; }
+  .pv-scores { display:flex; gap:.4rem; } .pv-score { border:1px solid var(--pv-line); border-radius:9px; padding:.2rem .5rem; font-size:.68rem; text-align:center; background:rgba(255,255,255,.05); } .pv-score b { display:block; font-size:.95rem; }
+  .pv-score.g { color:var(--pv-good); } .pv-score.b { color:var(--pv-bad); } .pv-score.w { color:var(--pv-warn); }
+  #roll { width:100%; height:100%; display:block; }
+  .pv-meta { display:grid; gap:.3rem; color:var(--pv-muted); font-size:.72rem; line-height:1.4; }
+  .pv-events { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.35rem; font-size:.72rem; }
+  .pv-ev { border:1px solid var(--pv-line); border-radius:8px; padding:.3rem .5rem; background:rgba(255,255,255,.04); display:flex; align-items:center; gap:.4rem; }
+  .pv-ev .ic { width:1rem; height:1rem; border-radius:50%; display:grid; place-items:center; font-size:.6rem; color:#0b0e13; font-weight:800; flex:0 0 auto; }
+  .pv-ev.hit { color:var(--pv-good); } .pv-ev.hit .ic { background:var(--pv-good); }
+  .pv-ev.miss { color:var(--pv-bad); } .pv-ev.miss .ic { background:var(--pv-bad); }
+  .pv-ev.wrong { color:var(--pv-warn); } .pv-ev.wrong .ic { background:var(--pv-warn); }
+
+  .promptbar { border-top:1px solid var(--ui-line); background:var(--ui-panel); padding:12px 16px; display:grid; grid-template-columns:1fr auto; gap:12px; max-height:240px; }
+  .prompt-text { font-family:var(--mono); font-size:11.5px; line-height:1.55; color:#cdd3dd; background:#0d1015; border:1px solid var(--ui-line); border-radius:8px; padding:11px 13px; overflow-y:auto; white-space:pre-wrap; }
+  .prompt-side { display:flex; flex-direction:column; gap:8px; }
+  .copy-btn { border:1px solid var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 14%,transparent); color:var(--ui-accent); font:inherit; font-size:12px; font-weight:650; border-radius:8px; padding:10px 16px; cursor:pointer; white-space:nowrap; }
+  .copy-btn:active { transform:translateY(1px); } .copy-btn.copied { background:color-mix(in srgb,var(--ui-accent) 30%,transparent); }
+  .reset-btn { border:1px solid var(--ui-line); background:transparent; color:var(--ui-muted); font:inherit; font-size:11px; border-radius:8px; padding:7px 10px; cursor:pointer; } .reset-btn:hover { border-color:var(--ui-muted); color:var(--ui-text); }
+  .hint { font-size:10px; color:var(--ui-muted); text-align:center; line-height:1.4; }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <h1 class="title">Hit-Alert Explorer ⚡</h1>
+  <p class="subtitle">Your chosen spicy look, <b>flames swapped out</b>. Try different cues for the moment a note reaches the hit-line — the one signal that says "play this key now".</p>
+
+  <div class="group">
+    <h3>Alert type</h3>
+    <div class="alerts" id="alerts"></div>
+  </div>
+
+  <div class="group">
+    <h3>Timing &amp; feel</h3>
+    <div class="row">
+      <label>Lead time (anticipation) <span class="val" id="leadVal"></span></label>
+      <input type="range" id="leadTime" min="0" max="120" step="5">
+    </div>
+    <div class="row">
+      <label>Alert size <span class="val" id="sizeVal"></span></label>
+      <input type="range" id="alertSize" min="50" max="200" step="10">
+    </div>
+    <div class="row">
+      <label>Alert glow <span class="val" id="glowVal"></span></label>
+      <input type="range" id="alertGlow" min="0" max="100" step="5">
+    </div>
+    <div class="row">
+      <label>Pulse speed <span class="val" id="pulseVal"></span></label>
+      <input type="range" id="pulseSpeed" min="40" max="220" step="10">
+    </div>
+    <div class="colorrow"><label>Alert color</label><span class="hex" id="hex_alertColor"></span><input type="color" id="color_alertColor"></div>
+    <label class="toggle">Also flash the target key <input type="checkbox" id="flashKey"></label>
+    <label class="toggle">Focus mode (dim far notes) <input type="checkbox" id="focusDim"></label>
+  </div>
+
+  <div class="group">
+    <details>
+      <summary>Backdrop theme (your chosen look)</summary>
+      <div style="margin-top:12px">
+        <div class="duo">
+          <div class="colorrow"><label>Note top</label><span class="hex" id="hex_gradTop"></span><input type="color" id="color_gradTop"></div>
+          <div class="colorrow"><label>Note bottom</label><span class="hex" id="hex_gradBottom"></span><input type="color" id="color_gradBottom"></div>
+        </div>
+        <div class="colorrow" style="margin-top:9px"><label>Hit-line laser</label><span class="hex" id="hex_laser"></span><input type="color" id="color_laser"></div>
+        <div class="duo">
+          <div class="colorrow"><label>BG base</label><span class="hex" id="hex_bgBase"></span><input type="color" id="color_bgBase"></div>
+          <div class="colorrow"><label>BG glow</label><span class="hex" id="hex_bgGlow"></span><input type="color" id="color_bgGlow"></div>
+        </div>
+        <div class="row" style="margin-top:9px">
+          <label>Keys</label>
+          <select id="keyStyle"><option value="dark">Dark keys</option><option value="light">Light keys</option></select>
+        </div>
+        <label class="toggle">Note heat-up gradient <input type="checkbox" id="heatUp"></label>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="right">
+  <div class="preview-wrap">
+    <div class="pv" id="pv">
+      <div class="pv-topbar">
+        <h1 class="pv-title">Piano Trainer · Local MIDI Practice</h1>
+        <div class="pv-strip"><span class="pv-pill">🎹 Listening: Keystation</span><span class="pv-pill">248 notes</span></div>
+      </div>
+      <div class="pv-work">
+        <aside class="glass pv-panel">
+          <div class="pv-btnrow"><button class="pv-btn">Load MIDI</button><button class="pv-btn">Bach</button></div>
+          <div class="pv-btnrow"><button class="pv-btn primary">Play</button><button class="pv-btn">Stop</button><button class="pv-btn">Reset</button></div>
+          <div class="pv-slabel">Speed<input type="range" value="70" min="25" max="125"><span class="pv-badge">70%</span></div>
+          <div class="pv-slabel">Timing<input type="range" value="120" min="50" max="250"><span class="pv-badge">125</span></div>
+          <h2>Tracks</h2>
+          <div class="pv-track-row"><span class="pv-dot" style="color:var(--pv-accent)"></span><span>Right Hand</span><small>124</small></div>
+          <div class="pv-track-row"><span class="pv-dot" style="color:var(--pv-accent2)"></span><span>Left Hand</span><small>124</small></div>
+        </aside>
+        <section class="glass pv-stage">
+          <div class="pv-toolbar">
+            <span>3.4s &nbsp; Next: C4</span>
+            <div class="pv-scores"><div class="pv-score g">Hits<b>18</b></div><div class="pv-score b">Miss<b>2</b></div><div class="pv-score w">Wrong<b>1</b></div></div>
+          </div>
+          <canvas id="roll"></canvas>
+        </section>
+        <aside class="glass pv-panel">
+          <h2>Session</h2>
+          <div class="pv-meta"><span>WTC I · Prelude in C</span><span>Format 1, 2 tracks</span><span>4/4 · ~72 bpm</span></div>
+          <h2>Input Log</h2>
+          <ul class="pv-events">
+            <li class="pv-ev hit"><span class="ic">✓</span>Hit C4 Perfect</li>
+            <li class="pv-ev hit"><span class="ic">✓</span>Hit E4 12 ms late</li>
+            <li class="pv-ev wrong"><span class="ic">?</span>Wrong G4</li>
+            <li class="pv-ev miss"><span class="ic">✕</span>Missed G4</li>
+            <li class="pv-ev hit"><span class="ic">✓</span>Hit C4 5 ms early</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="promptbar">
+    <div class="prompt-text" id="promptText"></div>
+    <div class="prompt-side">
+      <button class="copy-btn" id="copyBtn">Copy Prompt</button>
+      <button class="reset-btn" id="resetBtn">Reset</button>
+      <p class="hint">Paste back into Claude to build it</p>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- Alert presets ---------- */
+const ALERTS = [
+  { key:"ring",      em:"◎", name:"Pulse Ring",     desc:"ring shrinks in, bursts on hit", leadTime:60, alertColor:"#ffd166", alertSize:100, alertGlow:75, pulseSpeed:100, flashKey:true,  focusDim:true },
+  { key:"spotlight", em:"▮", name:"Lane Beam",      desc:"the lane lights up",             leadTime:80, alertColor:"#ff9e2c", alertSize:120, alertGlow:65, pulseSpeed:100, flashKey:false, focusDim:true },
+  { key:"keyflash",  em:"⌨", name:"Key Strike",     desc:"the target key flashes",         leadTime:50, alertColor:"#ffe08a", alertSize:100, alertGlow:85, pulseSpeed:140, flashKey:true,  focusDim:true },
+  { key:"shockwave", em:"〰", name:"Shockwave",      desc:"ripple along the hit-line",      leadTime:50, alertColor:"#ff6a00", alertSize:110, alertGlow:80, pulseSpeed:100, flashKey:true,  focusDim:false },
+  { key:"flash",     em:"✸", name:"Flash Pop",      desc:"note flares + pops in scale",    leadTime:40, alertColor:"#ffffff", alertSize:120, alertGlow:90, pulseSpeed:100, flashKey:false, focusDim:true },
+  { key:"halo",      em:"◌", name:"Heartbeat Halo", desc:"halo beats faster as it nears",  leadTime:90, alertColor:"#ff9e2c", alertSize:100, alertGlow:70, pulseSpeed:120, flashKey:false, focusDim:true },
+  { key:"arrow",     em:"▼", name:"Guide Arrow",    desc:"bouncing arrow over the key",    leadTime:80, alertColor:"#ffd166", alertSize:110, alertGlow:70, pulseSpeed:130, flashKey:true,  focusDim:true },
+  { key:"comet",     em:"☄", name:"Comet Trail",    desc:"glowing trail behind notes",     leadTime:60, alertColor:"#ffb86b", alertSize:100, alertGlow:70, pulseSpeed:100, flashKey:false, focusDim:false },
+  { key:"none",      em:"∅", name:"No alert",       desc:"just the falling notes",         leadTime:60, alertColor:"#ffd166", alertSize:100, alertGlow:0,  pulseSpeed:100, flashKey:false, focusDim:false }
+];
+const ALERT_MAP = Object.fromEntries(ALERTS.map(a => [a.key, a]));
+const ALERT_PROMPT = {
+  ring:"an expanding pulse ring at the hit-line — an anticipation ring shrinks toward the target lane as the note approaches, then a burst ring expands outward at the moment to play",
+  spotlight:"a vertical lane spotlight — the note's column brightens progressively as it nears the hit-line, peaking when it's time to play",
+  keyflash:"a bright flash/glow on the target key on the on-screen keyboard at the exact moment to play it",
+  shockwave:"a horizontal ripple/shockwave that radiates along the hit-line from the note's lane when it lands",
+  flash:"the note itself flares overbright (toward white) and pops up slightly in scale as it crosses the hit-line",
+  halo:"a pulsing halo around the target key that beats faster as the note gets closer (a quickening heartbeat)",
+  arrow:"a bouncing downward arrow above the target key, pointing at the note you need to play",
+  comet:"a glowing comet trail behind each falling note, brightest as it approaches the hit-line",
+  none:"no special cue beyond the notes themselves"
+};
+
+/* ---------- Theme (locked to the chosen spicy look) + alert state ---------- */
+const THEME = { gradTop:"#ffd166", gradBottom:"#ff2200", laser:"#ff6a00", bgBase:"#120603", bgGlow:"#5a1a04",
+  accent:"#ff9e2c", accent2:"#ff3000", keyStyle:"dark", heatUp:true };
+const DEFAULT_ALERT = "ring";
+function alertState(key){ const a=ALERT_MAP[key]; return { alertType:a.key, leadTime:a.leadTime, alertColor:a.alertColor, alertSize:a.alertSize, alertGlow:a.alertGlow, pulseSpeed:a.pulseSpeed, flashKey:a.flashKey, focusDim:a.focusDim }; }
+const state = { ...THEME, ...alertState(DEFAULT_ALERT) };
+const DEFAULTS = { ...state };
+
+const $ = (id)=>document.getElementById(id);
+const pv = $("pv");
+
+/* ---------- alert buttons ---------- */
+const alertsEl = $("alerts");
+ALERTS.forEach(a => {
+  const b=document.createElement("button"); b.className="alertbtn"; b.dataset.key=a.key;
+  b.innerHTML = `<span class="em">${a.em} ${a.name}</span><small>${a.desc}</small>`;
+  b.addEventListener("click", ()=>applyAlert(a.key));
+  alertsEl.appendChild(b);
+});
+
+/* ---------- color pickers ---------- */
+const COLOR_KEYS=["alertColor","gradTop","gradBottom","laser","bgBase","bgGlow"];
+COLOR_KEYS.forEach(key => { const i=$("color_"+key); if(i) i.addEventListener("input", ()=>{ state[key]=i.value; updateAll(); }); });
+
+/* ---------- ranges / selects / toggles ---------- */
+const bindRange=(id,key)=>$(id).addEventListener("input", ()=>{ state[key]=Number($(id).value); updateAll(); });
+const bindSelect=(id,key)=>$(id).addEventListener("change", ()=>{ state[key]=$(id).value; updateAll(); });
+const bindToggle=(id,key)=>$(id).addEventListener("change", ()=>{ state[key]=$(id).checked; updateAll(); });
+bindRange("leadTime","leadTime"); bindRange("alertSize","alertSize"); bindRange("alertGlow","alertGlow"); bindRange("pulseSpeed","pulseSpeed");
+bindToggle("flashKey","flashKey"); bindToggle("focusDim","focusDim"); bindToggle("heatUp","heatUp");
+bindSelect("keyStyle","keyStyle");
+
+function applyAlert(key){ Object.assign(state, alertState(key)); syncControls(); updateAll(); }
+function syncControls(){
+  COLOR_KEYS.forEach(key=>{ const i=$("color_"+key); if(i) i.value=state[key]; const h=$("hex_"+key); if(h) h.textContent=state[key]; });
+  $("leadTime").value=state.leadTime; $("alertSize").value=state.alertSize; $("alertGlow").value=state.alertGlow; $("pulseSpeed").value=state.pulseSpeed;
+  $("flashKey").checked=state.flashKey; $("focusDim").checked=state.focusDim; $("heatUp").checked=state.heatUp; $("keyStyle").value=state.keyStyle;
+  document.querySelectorAll(".alertbtn").forEach(b=>b.classList.toggle("active", b.dataset.key===state.alertType));
+}
+
+/* ---------- helpers ---------- */
+function parseHex(hex){ const h=hex.replace("#",""); const n=h.length===3?h.split("").map(c=>c+c).join(""):h; return [parseInt(n.slice(0,2),16),parseInt(n.slice(2,4),16),parseInt(n.slice(4,6),16)]; }
+function rgba(hex,a){ const [r,g,b]=parseHex(hex); return `rgba(${r},${g},${b},${a})`; }
+function lerpHex(a,b,t){ const A=parseHex(a),B=parseHex(b); const m=A.map((v,i)=>Math.round(v+(B[i]-v)*t)); return `rgb(${m[0]},${m[1]},${m[2]})`; }
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+function renderCss(){
+  const s=state;
+  const dots=[]; const cols=[s.bgGlow,s.accent,s.accent2,"#ffffff"];
+  for(let i=0;i<14;i++){ const x=(i*53%100),y=((i*37+11)%100),r=4+(i*7%9),c=cols[i%cols.length]; dots.push(`radial-gradient(${r}% ${r}% at ${x}% ${y}%, ${rgba(c,.16)}, transparent 60%)`); }
+  pv.style.background = dots.join(", ")+`, ${s.bgBase}`;
+  pv.style.setProperty("--pv-accent",s.accent); pv.style.setProperty("--pv-accent2",s.accent2);
+  COLOR_KEYS.forEach(key=>{ const h=$("hex_"+key); if(h) h.textContent=state[key]; });
+  $("leadVal").textContent=(state.leadTime/100).toFixed(2)+"s";
+  $("sizeVal").textContent=(state.alertSize/100).toFixed(1)+"×";
+  $("glowVal").textContent=state.alertGlow;
+  $("pulseVal").textContent=(state.pulseSpeed/100).toFixed(1)+"×";
+  document.querySelectorAll(".alertbtn").forEach(b=>b.classList.toggle("active", b.dataset.key===state.alertType));
+}
+
+/* ---------- canvas ---------- */
+const canvas=$("roll"), ctx=canvas.getContext("2d");
+const PMIN=48,PMAX=84,PCOUNT=PMAX-PMIN+1;
+const isBlack=p=>[1,3,6,8,10].includes(p%12);
+const NOTES=[]; (function(){ const rh=[60,62,64,65,67,69,71,72,71,69,67,65,64,62], lh=[48,52,55,52,48,52,55,52,48,52,55,52,48,52];
+  let idx=0; for(let i=0;i<14;i++){ const t=i*1.05; NOTES.push({i:idx++,pitch:rh[i],start:t,dur:0.85,phase:i*1.7}); NOTES.push({i:idx++,pitch:lh[i],start:t,dur:0.85,phase:i*2.3}); } })();
+const SONG=15;
+const BOKEH=[]; for(let i=0;i<24;i++){ BOKEH.push({x:Math.random(),y:Math.random(),r:0.02+Math.random()*0.07,a:0.05+Math.random()*0.15,c:i}); }
+
+function roundPath(x,y,w,h,r){ const rr=Math.min(r,w/2,h/2); ctx.beginPath(); ctx.moveTo(x+rr,y); ctx.arcTo(x+w,y,x+w,y+h,rr); ctx.arcTo(x+w,y+h,x,y+h,rr); ctx.arcTo(x,y+h,x,y,rr); ctx.arcTo(x,y,x+w,y,rr); ctx.closePath(); }
+function ring(cx,cy,r){ ctx.beginPath(); ctx.arc(cx,cy,Math.max(1,r),0,Math.PI*2); ctx.stroke(); }
+
+let t0=null;
+function draw(ts){
+  if(t0===null) t0=ts;
+  const t=(ts-t0)/1000, time=(t*0.55)%SONG, s=state;
+  const dpr=window.devicePixelRatio||1, rect=canvas.getBoundingClientRect();
+  const W=Math.max(280,Math.floor(rect.width*dpr)), H=Math.max(280,Math.floor(rect.height*dpr));
+  if(canvas.width!==W||canvas.height!==H){ canvas.width=W; canvas.height=H; }
+  const kbH=Math.round(46*dpr), hitY=Math.round(H-kbH-30*dpr), pps=Math.max(72*dpr,H*0.16), laneW=W/PCOUNT;
+  const pX=p=>((p-PMIN)/PCOUNT)*W, cX=p=>pX(p)+laneW/2;
+  const aw=s.leadTime/100, sz=s.alertSize/100, gl=s.alertGlow/100, pulse=s.pulseSpeed/100;
+  const c=s.alertColor;
+
+  /* background */
+  ctx.fillStyle=s.bgBase; ctx.fillRect(0,0,W,H);
+  ctx.save(); ctx.globalCompositeOperation="lighter";
+  const cols=[s.bgGlow,s.accent,s.accent2,"#ffffff"];
+  for(const b of BOKEH){ const r=b.r*W, g=ctx.createRadialGradient(b.x*W,b.y*(H-kbH),0,b.x*W,b.y*(H-kbH),r); const col=cols[b.c%cols.length]; g.addColorStop(0,rgba(col,b.a)); g.addColorStop(1,rgba(col,0)); ctx.fillStyle=g; ctx.fillRect(b.x*W-r,b.y*(H-kbH)-r,r*2,r*2); }
+  ctx.restore();
+
+  /* compute per-note nearest delta + alert maps */
+  const keyFlash={}, noteFlash={}, fronts=[];
+  for(const n of NOTES){
+    let delta=1e9; for(let cyc=-1;cyc<=1;cyc++){ const d=time-(n.start+cyc*SONG); if(Math.abs(d)<Math.abs(delta)) delta=d; }
+    n._delta=delta;
+    if(delta < -aw-0.05 || delta > 0.55) continue;
+    const up = delta<0 ? 1-clamp(-delta/Math.max(0.05,aw),0,1) : 1; // 0 far -> 1 at line
+    // key flash (explicit type or cross-toggle)
+    if((s.alertType==="keyflash"||s.flashKey)){ const kf=delta>-0.18&&delta<0.28? Math.max(0,1-Math.abs(delta)/0.22):0; if(kf>(keyFlash[n.pitch]||0)) keyFlash[n.pitch]=kf; }
+    // note flash
+    if(s.alertType==="flash"){ const nf=delta>-0.14&&delta<0.22? Math.max(0,1-Math.abs(delta)/0.18):0; noteFlash[n.i]=nf; }
+    // front/behind overlays drawn relative to lane
+    if(["ring","spotlight","shockwave","halo","arrow"].includes(s.alertType)) fronts.push({type:s.alertType, n, delta, up});
+  }
+
+  /* spotlight is drawn BEHIND notes */
+  if(s.alertType==="spotlight"){
+    for(const f of fronts){ const k=f.delta<0?f.up:Math.max(0,1-f.delta/0.4); if(k<=0) continue; const x=cX(f.n.pitch), w=laneW*sz*1.7;
+      const g=ctx.createLinearGradient(0,0,0,hitY); g.addColorStop(0,rgba(c,0)); g.addColorStop(1,rgba(c,k*0.5*(0.4+gl))); ctx.fillStyle=g; ctx.fillRect(x-w/2,0,w,hitY); }
+  }
+
+  /* notes */
+  for(let cyc=-1;cyc<=1;cyc++){
+    for(const n of NOTES){
+      const st=n.start+cyc*SONG, bottom=hitY-(st-time)*pps, top=hitY-(st+n.dur-time)*pps;
+      if(bottom<-80||top>H+80) continue;
+      const x=pX(n.pitch)+1, y=Math.min(top,bottom), h=Math.max(6,Math.abs(bottom-top)), w=Math.max(4,laneW-2), rad=w/2;
+      const distLine=Math.abs(bottom-hitY);
+      const heat=s.heatUp? Math.max(0,1-distLine/(pps*2.2)):0;
+      const topC=s.heatUp? lerpHex(s.gradTop,s.gradBottom,heat*0.6):s.gradTop;
+      const botC=s.heatUp? lerpHex(s.gradTop,s.gradBottom,Math.min(1,0.4+heat*0.6)):s.gradBottom;
+      let aMul=1; if(s.focusDim){ const prox=1-clamp(distLine/(pps*2.6),0,1); aMul=0.22+0.78*prox; }
+
+      // comet trail (above the falling note)
+      if(s.alertType==="comet"){ const prox=1-clamp(distLine/(pps*2.2),0,1); const tl=h*1.2+ (30+prox*70)*dpr;
+        ctx.save(); ctx.globalCompositeOperation="lighter"; const g=ctx.createLinearGradient(x,y,x,y-tl); g.addColorStop(0,rgba(c,(0.25+0.5*prox)*aMul)); g.addColorStop(1,rgba(c,0)); ctx.fillStyle=g; ctx.fillRect(x,y-tl,w,tl); ctx.restore(); }
+
+      ctx.save();
+      const glow=(75/100)*22*dpr*(0.5+state_spice());
+      ctx.shadowColor=botC; ctx.shadowBlur=glow;
+      const g=ctx.createLinearGradient(x,y,x,y+h); g.addColorStop(0,topC); g.addColorStop(1,botC);
+      ctx.fillStyle=g; ctx.globalAlpha=0.95*aMul; roundPath(x,y,w,h,rad); ctx.fill();
+      ctx.shadowBlur=0; ctx.globalAlpha=0.4*aMul;
+      const gh=ctx.createLinearGradient(x,y,x+w,y); gh.addColorStop(0,"rgba(255,255,255,0.7)"); gh.addColorStop(0.4,"rgba(255,255,255,0.05)"); gh.addColorStop(1,"rgba(255,255,255,0)");
+      ctx.fillStyle=gh; roundPath(x+1,y+1,w*0.5,h-2,rad); ctx.fill();
+      ctx.restore();
+
+      // flash-pop overlay on the near-line instance
+      const nf=noteFlash[n.i]||0;
+      if(nf>0 && distLine<pps*0.6){ const grow=nf*6*dpr;
+        ctx.save(); ctx.globalCompositeOperation="lighter"; ctx.shadowColor="#fff"; ctx.shadowBlur=nf*30*dpr;
+        ctx.fillStyle=rgba("#ffffff",0.85*nf); roundPath(x-grow,y-grow,w+grow*2,h+grow*2,rad+grow); ctx.fill(); ctx.restore(); }
+    }
+  }
+
+  /* front overlays */
+  ctx.save(); ctx.globalCompositeOperation="lighter";
+  for(const f of fronts){
+    const x=cX(f.n.pitch), d=f.delta;
+    if(f.type==="ring"){
+      ctx.strokeStyle=c; ctx.shadowColor=c; ctx.shadowBlur=gl*18*dpr; const baseR=laneW*0.9*sz;
+      if(d<0){ const k=1-f.up; const r=baseR*(1+k*2.2); ctx.globalAlpha=f.up*0.9; ctx.lineWidth=2.5*dpr; ring(x,hitY,r); }
+      else { const p=d/0.5; const r=baseR*(1+p*2.0); ctx.globalAlpha=(1-p)*0.9; ctx.lineWidth=3*dpr; ring(x,hitY,r); }
+    } else if(f.type==="shockwave" && d>=0){
+      const p=d/0.5, rx=p*W*0.5*sz, ry=Math.max(3*dpr,(1-p)*22*dpr);
+      ctx.strokeStyle=c; ctx.shadowColor=c; ctx.shadowBlur=gl*16*dpr; ctx.globalAlpha=(1-p)*0.85; ctx.lineWidth=3*dpr;
+      ctx.beginPath(); ctx.ellipse(x,hitY,rx,ry,0,0,Math.PI*2); ctx.stroke();
+    } else if(f.type==="halo"){
+      const k=d<0?f.up:Math.max(0,1-d/0.4); if(k>0){ const beat=0.5+0.5*Math.sin(t*(3+9*k)*pulse + f.n.phase); const r=(laneW*0.75+beat*laneW*0.5)*sz;
+        ctx.strokeStyle=c; ctx.shadowColor=c; ctx.shadowBlur=gl*16*dpr; ctx.globalAlpha=k*0.85; ctx.lineWidth=3*dpr; ring(x,H-kbH,r); }
+    } else if(f.type==="arrow"){
+      const k=d<0?f.up:Math.max(0,1-d/0.3); if(k>0){ const bounce=Math.abs(Math.sin(t*4*pulse+f.n.phase))*10*dpr; const ay=hitY-58*dpr-bounce, a2=11*dpr*sz;
+        ctx.fillStyle=c; ctx.shadowColor=c; ctx.shadowBlur=gl*14*dpr; ctx.globalAlpha=k;
+        ctx.beginPath(); ctx.moveTo(x-a2,ay); ctx.lineTo(x+a2,ay); ctx.lineTo(x,ay+a2*1.2); ctx.closePath(); ctx.fill(); }
+    }
+  }
+  ctx.restore();
+
+  /* hit line laser */
+  ctx.save(); ctx.shadowColor=s.laser; ctx.shadowBlur=25*dpr; ctx.strokeStyle=s.laser; ctx.lineWidth=2.5*dpr;
+  ctx.beginPath(); ctx.moveTo(0,hitY); ctx.lineTo(W,hitY); ctx.stroke(); ctx.restore();
+  const band=ctx.createLinearGradient(0,hitY-10*dpr,0,hitY+10*dpr); band.addColorStop(0,rgba(s.laser,0)); band.addColorStop(0.5,rgba(s.laser,0.22)); band.addColorStop(1,rgba(s.laser,0));
+  ctx.fillStyle=band; ctx.fillRect(0,hitY-10*dpr,W,20*dpr);
+
+  /* keyboard (flat, straight-on) */
+  const top=H-kbH;
+  if(s.keyStyle==="light"){ ctx.fillStyle="#f3f0e8"; ctx.fillRect(0,top,W,kbH);
+    for(let p=PMIN;p<=PMAX;p++){ const x=pX(p); const kf=keyFlash[p]||0;
+      if(kf>0){ ctx.save(); ctx.shadowColor=c; ctx.shadowBlur=20*dpr*kf; ctx.fillStyle=rgba(c,0.7*kf); ctx.fillRect(x,top,laneW,kbH); ctx.restore(); }
+      if(isBlack(p)){ ctx.fillStyle="#14171d"; ctx.fillRect(x,top,laneW*0.86,kbH*0.62); } else { ctx.strokeStyle="rgba(0,0,0,0.22)"; ctx.strokeRect(x,top,laneW,kbH); } }
+  } else { ctx.fillStyle="#0b0d12"; ctx.fillRect(0,top,W,kbH);
+    for(let p=PMIN;p<=PMAX;p++){ const x=pX(p); const kf=keyFlash[p]||0;
+      if(kf>0){ ctx.save(); ctx.shadowColor=c; ctx.shadowBlur=22*dpr*kf; ctx.fillStyle=rgba(c,0.8*kf); ctx.fillRect(x,top,laneW,kbH); ctx.restore(); }
+      if(isBlack(p)){ ctx.fillStyle="#000"; ctx.fillRect(x,top,laneW*0.86,kbH*0.62); } else { ctx.strokeStyle=rgba(s.accent2,0.4); ctx.strokeRect(x,top,laneW,kbH); } }
+  }
+
+  requestAnimationFrame(draw);
+}
+function state_spice(){ return 1.0; }
+requestAnimationFrame(draw);
+
+/* ---------- prompt ---------- */
+function updatePrompt(){
+  const s=state, a=ALERT_MAP[s.alertType], parts=[];
+  parts.push(`For the Piano Trainer player page, keep the bold spicy theme already chosen (glossy capsule notes #${s.gradTop.slice(1)}→#${s.gradBottom.slice(1)} that heat up, a glowing #${s.laser.slice(1)} laser hit-line, ember bokeh background, glass panels, neon title, flat ${s.keyStyle} keyboard) — but DROP the flames.`);
+  if(s.alertType==="none"){
+    parts.push(`Use no special "time to play" cue — rely on the notes reaching the hit-line alone.`);
+  } else {
+    parts.push(`Instead, signal that it's time to play a note with "${a.name}": ${ALERT_PROMPT[s.alertType]}.`);
+    const bits=[];
+    bits.push(`begin the cue ~${(s.leadTime/100).toFixed(2)}s before the note reaches the line (anticipation)`);
+    if(s.alertColor!==a.alertColor || true) bits.push(`tint it ${s.alertColor}`);
+    bits.push(`size ×${(s.alertSize/100).toFixed(1)}, glow ${s.alertGlow}/100, pulse ×${(s.pulseSpeed/100).toFixed(1)}`);
+    if(s.flashKey && s.alertType!=="keyflash") bits.push(`also flash the matching key on the on-screen keyboard`);
+    if(s.focusDim) bits.push(`dim/desaturate notes that are still far away so the active one stands out (focus mode)`);
+    parts.push(`Details: ${bits.join("; ")}.`);
+  }
+
+  // code pointers
+  const where=[];
+  if(["ring","spotlight","shockwave","flash","comet","arrow"].includes(s.alertType)) where.push(`draw the effect in the render loop alongside the notes (draw() app.js:789-807, drawNotes() app.js:835-869)`);
+  if(["keyflash","halo","arrow"].includes(s.alertType) || s.flashKey) where.push(`light up the target key in drawKeyboard() (app.js:885-907)`);
+  if(s.alertType==="shockwave") where.push(`the ripple originates at the hit-line (drawHitLine() app.js:871-883)`);
+  where.push(`drive timing off each note's time-to-hit = note.startSec − app.currentTime (practiceNotes/app state at app.js:40-63; "next note" logic near app.js:696-710)`);
+  if(s.focusDim) where.push(`apply the focus dimming as an alpha multiplier in drawNotes() (app.js:856-858)`);
+  parts.push(`Implementation: ${where.join("; ")}.`);
+
+  $("promptText").textContent=parts.join("\n\n");
+}
+
+function updateAll(){ renderCss(); updatePrompt(); }
+$("copyBtn").addEventListener("click", ()=>navigator.clipboard.writeText($("promptText").textContent).then(()=>{ const b=$("copyBtn"); b.textContent="Copied!"; b.classList.add("copied"); setTimeout(()=>{ b.textContent="Copy Prompt"; b.classList.remove("copied"); },1400); }));
+$("resetBtn").addEventListener("click", ()=>{ Object.assign(state, THEME, alertState(DEFAULT_ALERT)); syncControls(); updateAll(); });
+
+syncControls(); updateAll();
+</script>
+</body>
+</html>

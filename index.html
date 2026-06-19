@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local Piano Trainer</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Local MIDI practice</p>
+          <h1>Piano Trainer</h1>
+        </div>
+        <div class="status-strip">
+          <span id="midiStatus" class="status-pill">MIDI disconnected</span>
+          <span id="songStatus" class="status-pill">No song loaded</span>
+        </div>
+      </header>
+
+      <section class="workbench">
+        <aside class="panel controls" aria-label="Practice controls">
+          <div class="control-group">
+            <label class="file-button">
+              Load MIDI
+              <input id="fileInput" type="file" accept=".mid,.midi,audio/midi">
+            </label>
+            <button id="sampleButton" type="button">Load Bach sample</button>
+            <button id="demoButton" type="button">Load demo</button>
+          </div>
+
+          <div class="control-group">
+            <button id="connectMidiButton" type="button">Connect MIDI</button>
+            <label for="midiInputSelect">Input</label>
+            <select id="midiInputSelect"></select>
+          </div>
+
+          <div class="control-group transport">
+            <button id="playButton" type="button">Play</button>
+            <button id="stopButton" type="button">Stop</button>
+            <button id="resetButton" type="button">Reset score</button>
+          </div>
+
+          <div class="control-group">
+            <label for="modeSelect">Mode</label>
+            <select id="modeSelect">
+              <option value="play">Practice in time</option>
+              <option value="wait">Wait for correct notes</option>
+            </select>
+          </div>
+
+          <div class="control-grid">
+            <label>
+              Speed
+              <input id="speedInput" type="range" min="25" max="125" step="5" value="70">
+              <output id="speedOutput">70%</output>
+            </label>
+            <label>
+              Timing
+              <input id="windowInput" type="range" min="50" max="250" step="10" value="120">
+              <output id="windowOutput">120 ms</output>
+            </label>
+          </div>
+
+          <div class="control-grid">
+            <label>
+              Loop start
+              <input id="loopStartInput" type="number" min="0" step="0.1" value="0">
+            </label>
+            <label>
+              Loop end
+              <input id="loopEndInput" type="number" min="0" step="0.1" value="0">
+            </label>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="guideAudioInput" type="checkbox" checked>
+            Guide audio
+          </label>
+
+          <div>
+            <h2>Tracks</h2>
+            <div id="trackList" class="track-list"></div>
+          </div>
+        </aside>
+
+        <section class="stage" aria-label="Piano roll">
+          <div class="stage-toolbar">
+            <div>
+              <span id="clockLabel">0.0s</span>
+              <span id="nextLabel">Next: --</span>
+            </div>
+            <div class="scoreboard">
+              <span>Hits <strong id="hitCount">0</strong></span>
+              <span>Misses <strong id="missCount">0</strong></span>
+              <span>Wrong <strong id="wrongCount">0</strong></span>
+            </div>
+          </div>
+          <canvas id="rollCanvas" width="1200" height="720"></canvas>
+        </section>
+
+        <aside class="panel log-panel" aria-label="Event log">
+          <h2>Session</h2>
+          <div id="songMeta" class="meta-list">
+            <span>Load a MIDI file or the demo scale.</span>
+          </div>
+          <h2>Input log</h2>
+          <ol id="eventLog" class="event-log"></ol>
+        </aside>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>

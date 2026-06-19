@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Trainer — Spicy Look &amp; Feel</title>
+<style>
+  :root {
+    --ui-bg:#0a0c11; --ui-panel:#12151b; --ui-panel-2:#1a1e26; --ui-line:#272d38;
+    --ui-text:#e9edf4; --ui-muted:#97a1b2; --ui-accent:#38e1ff;
+    --mono: ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    --sys: system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html,body { height:100%; }
+  body {
+    margin:0; background:var(--ui-bg); color:var(--ui-text); font-family:var(--sys);
+    display:grid; grid-template-columns:370px 1fr; height:100vh; overflow:hidden;
+  }
+  .controls { border-right:1px solid var(--ui-line); background:var(--ui-panel); overflow-y:auto; padding:16px 16px 48px; }
+  .controls::-webkit-scrollbar { width:10px; }
+  .controls::-webkit-scrollbar-thumb { background:#262b34; border-radius:6px; }
+  .title { margin:4px 0 2px; font-size:15px; font-weight:700; background:linear-gradient(90deg,#38e1ff,#ff5fa2); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .subtitle { margin:0 0 16px; font-size:12px; color:var(--ui-muted); line-height:1.5; }
+  .group { margin-bottom:18px; }
+  .group > h3 { margin:0 0 9px; font-size:10.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--ui-muted); }
+
+  .presets { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .preset { border:1px solid var(--ui-line); background:var(--ui-panel-2); color:var(--ui-text); border-radius:8px; padding:8px 9px; cursor:pointer; text-align:left; font-size:12px; font-weight:600; display:flex; align-items:center; gap:8px; transition:border-color .12s,transform .05s; }
+  .preset:hover { border-color:var(--ui-accent); }
+  .preset:active { transform:translateY(1px); }
+  .preset.active { border-color:var(--ui-accent); box-shadow:0 0 0 1px var(--ui-accent) inset, 0 0 14px rgba(56,225,255,.25); }
+  .swatches { display:inline-flex; border-radius:4px; overflow:hidden; flex:0 0 auto; box-shadow:0 0 8px rgba(0,0,0,.4); }
+  .swatches i { width:9px; height:18px; display:block; }
+
+  .row { margin-bottom:11px; }
+  .row label { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--ui-muted); margin-bottom:5px; gap:8px; }
+  .row label .val { color:var(--ui-text); font-family:var(--mono); font-size:11px; }
+  input[type="range"] { width:100%; accent-color:var(--ui-accent); margin:0; }
+  select { width:100%; font:inherit; font-size:12px; background:#0f1217; color:var(--ui-text); border:1px solid var(--ui-line); border-radius:6px; padding:6px 8px; }
+  .colorrow { display:flex; align-items:center; gap:9px; margin-bottom:9px; }
+  .colorrow label { flex:1; font-size:12px; color:var(--ui-muted); }
+  .colorrow input[type="color"] { width:34px; height:26px; padding:0; border:1px solid var(--ui-line); border-radius:6px; background:none; cursor:pointer; }
+  .colorrow .hex { font-family:var(--mono); font-size:10.5px; color:var(--ui-muted); width:60px; text-align:right; }
+  .duo { display:flex; gap:10px; }
+  .duo .colorrow { flex:1; margin-bottom:0; }
+
+  .toggle { display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--ui-muted); margin-bottom:10px; cursor:pointer; }
+  .toggle input { appearance:none; width:34px; height:19px; background:#262b34; border-radius:999px; position:relative; cursor:pointer; transition:background .15s; flex:0 0 auto; }
+  .toggle input:checked { background:var(--ui-accent); }
+  .toggle input::after { content:""; position:absolute; top:2px; left:2px; width:15px; height:15px; border-radius:50%; background:#fff; transition:transform .15s; }
+  .toggle input:checked::after { transform:translateX(15px); }
+  details { margin-top:8px; border-top:1px solid var(--ui-line); padding-top:10px; }
+  summary { cursor:pointer; font-size:11px; color:var(--ui-muted); letter-spacing:.05em; text-transform:uppercase; outline:none; }
+  summary::-webkit-details-marker { color:var(--ui-accent); }
+  .note { font-size:10.5px; color:#7f8aa0; line-height:1.45; margin:2px 0 0; }
+
+  /* ---------- Preview ---------- */
+  .right { display:grid; grid-template-rows:1fr auto; overflow:hidden; }
+  .preview-wrap { overflow:auto; padding:18px; background:repeating-linear-gradient(45deg,#070809 0 12px,#08090b 12px 24px); }
+
+  .pv {
+    --pv-text:#eaf2ff; --pv-muted:#8fa6c0; --pv-accent:#38e1ff; --pv-accent2:#ff5fa2;
+    --pv-good:#46e08a; --pv-bad:#ff5470; --pv-warn:#ffc24b;
+    --pv-glass-blur:14px; --pv-panel-a:.30; --pv-line:rgba(255,255,255,.14);
+    color:var(--pv-text); border-radius:14px; padding:18px; min-height:100%;
+    box-shadow:0 30px 90px rgba(0,0,0,.6); position:relative; overflow:hidden;
+    font-family:var(--sys);
+  }
+  .pv-topbar { display:flex; justify-content:space-between; align-items:flex-end; gap:1rem; padding-bottom:16px; position:relative; z-index:2; }
+  .pv-title { margin:0; font-size:1.9rem; font-weight:800; letter-spacing:.01em; text-transform:uppercase;
+    background:linear-gradient(90deg,var(--pv-accent),var(--pv-accent2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .pv-title.neon { filter:drop-shadow(0 0 10px color-mix(in srgb,var(--pv-accent) 60%, transparent)); }
+  .pv-strip { display:flex; gap:.5rem; flex-wrap:wrap; justify-content:flex-end; }
+  .pv-pill { border:1px solid var(--pv-line); border-radius:999px; background:rgba(255,255,255,.06); backdrop-filter:blur(var(--pv-glass-blur)); -webkit-backdrop-filter:blur(var(--pv-glass-blur)); color:var(--pv-muted); padding:.35rem .65rem; font-size:.72rem; white-space:nowrap; }
+
+  .pv-work { display:grid; grid-template-columns:190px 1fr 180px; gap:14px; align-items:stretch; position:relative; z-index:2; }
+  .glass {
+    border:1px solid var(--pv-line); border-radius:14px;
+    background:rgba(255,255,255, var(--pv-panel-a));
+    background-image:linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,0) 60%);
+    backdrop-filter:blur(var(--pv-glass-blur)); -webkit-backdrop-filter:blur(var(--pv-glass-blur));
+    box-shadow:0 12px 40px rgba(0,0,0,.35);
+  }
+  .glass.bglow { box-shadow:0 12px 40px rgba(0,0,0,.35), 0 0 22px color-mix(in srgb,var(--pv-accent) 28%, transparent), inset 0 0 0 1px color-mix(in srgb,var(--pv-accent) 22%, transparent); }
+  .pv-panel { padding:14px; display:flex; flex-direction:column; gap:.7rem; }
+  .pv h2 { margin:0 0 .35rem; font-size:.82rem; color:var(--pv-muted); font-weight:700; }
+  .pv-btnrow { display:flex; gap:.5rem; flex-wrap:wrap; }
+  .pv-btn { flex:1 1 auto; min-height:2.1rem; border:1px solid var(--pv-line); border-radius:10px; background:rgba(255,255,255,.06); color:var(--pv-text); font-size:.78rem; padding:.4rem .5rem; cursor:pointer; backdrop-filter:blur(6px); }
+  .pv-btn.primary { border-color:color-mix(in srgb,var(--pv-accent) 70%, transparent); color:var(--pv-accent); box-shadow:0 0 14px color-mix(in srgb,var(--pv-accent) 25%, transparent); }
+  .pv-btn.accent2 { border-color:color-mix(in srgb,var(--pv-accent2) 60%, transparent); color:var(--pv-accent2); }
+  .pv-slabel { font-size:.72rem; color:var(--pv-muted); display:flex; align-items:center; gap:.5rem; }
+  .pv-slabel input { flex:1; accent-color:var(--pv-accent); }
+  .pv-badge { font-family:var(--mono); font-size:.66rem; color:var(--pv-text); border:1px solid var(--pv-line); border-radius:999px; padding:.15rem .4rem; min-width:2.4rem; text-align:center; }
+  .pv-track-row { display:grid; grid-template-columns:auto 1fr auto; gap:.5rem; align-items:center; border:1px solid var(--pv-line); border-radius:10px; padding:.4rem .5rem; background:rgba(255,255,255,.04); font-size:.74rem; }
+  .pv-dot { width:.7rem; height:.7rem; border-radius:50%; box-shadow:0 0 8px currentColor; }
+  .pv-track-row small { color:var(--pv-muted); }
+
+  .pv-stage { display:grid; grid-template-rows:auto 1fr; overflow:hidden; min-height:380px; padding:0; }
+  .pv-toolbar { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--pv-line); padding:.55rem .8rem; color:var(--pv-muted); font-size:.78rem; }
+  .pv-scores { display:flex; gap:.4rem; }
+  .pv-score { border:1px solid var(--pv-line); border-radius:9px; padding:.2rem .5rem; font-size:.68rem; text-align:center; background:rgba(255,255,255,.05); }
+  .pv-score b { display:block; font-size:.95rem; }
+  .pv-score.g { color:var(--pv-good); border-color:color-mix(in srgb,var(--pv-good) 45%, transparent); }
+  .pv-score.b { color:var(--pv-bad); border-color:color-mix(in srgb,var(--pv-bad) 45%, transparent); }
+  .pv-score.w { color:var(--pv-warn); border-color:color-mix(in srgb,var(--pv-warn) 45%, transparent); }
+  #roll { width:100%; height:100%; display:block; }
+
+  .pv-meta { display:grid; gap:.3rem; color:var(--pv-muted); font-size:.72rem; line-height:1.4; }
+  .pv-events { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.35rem; font-size:.72rem; }
+  .pv-ev { border:1px solid var(--pv-line); border-radius:8px; padding:.3rem .5rem; background:rgba(255,255,255,.04); display:flex; align-items:center; gap:.4rem; }
+  .pv-ev .ic { width:1rem; height:1rem; border-radius:50%; display:grid; place-items:center; font-size:.6rem; flex:0 0 auto; color:#0b0e13; font-weight:800; }
+  .pv-ev.hit { color:var(--pv-good); border-color:color-mix(in srgb,var(--pv-good) 40%, transparent); } .pv-ev.hit .ic { background:var(--pv-good); }
+  .pv-ev.miss { color:var(--pv-bad); border-color:color-mix(in srgb,var(--pv-bad) 40%, transparent); } .pv-ev.miss .ic { background:var(--pv-bad); }
+  .pv-ev.wrong { color:var(--pv-warn); border-color:color-mix(in srgb,var(--pv-warn) 40%, transparent); } .pv-ev.wrong .ic { background:var(--pv-warn); }
+
+  /* ---------- Prompt bar ---------- */
+  .promptbar { border-top:1px solid var(--ui-line); background:var(--ui-panel); padding:12px 16px; display:grid; grid-template-columns:1fr auto; gap:12px; max-height:240px; }
+  .prompt-text { font-family:var(--mono); font-size:11.5px; line-height:1.55; color:#cdd3dd; background:#0d1015; border:1px solid var(--ui-line); border-radius:8px; padding:11px 13px; overflow-y:auto; white-space:pre-wrap; }
+  .prompt-side { display:flex; flex-direction:column; gap:8px; }
+  .copy-btn { border:1px solid var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 14%, transparent); color:var(--ui-accent); font:inherit; font-size:12px; font-weight:650; border-radius:8px; padding:10px 16px; cursor:pointer; white-space:nowrap; }
+  .copy-btn:active { transform:translateY(1px); }
+  .copy-btn.copied { background:color-mix(in srgb,var(--ui-accent) 30%, transparent); }
+  .reset-btn { border:1px solid var(--ui-line); background:transparent; color:var(--ui-muted); font:inherit; font-size:11px; border-radius:8px; padding:7px 10px; cursor:pointer; }
+  .reset-btn:hover { border-color:var(--ui-muted); color:var(--ui-text); }
+  .hint { font-size:10px; color:var(--ui-muted); text-align:center; line-height:1.4; }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <h1 class="title">Spicy Player Looks 🔥</h1>
+  <p class="subtitle">Bolder directions inspired by your render — glossy gradient capsule notes that heat up and ignite at the hit-line, glass panels, neon title. Keyboard stays flat &amp; straight-on for readability.</p>
+
+  <div class="group">
+    <h3>Presets</h3>
+    <div class="presets" id="presets"></div>
+  </div>
+
+  <div class="group">
+    <h3>Note look</h3>
+    <div class="row">
+      <label>Shape</label>
+      <select id="noteShape">
+        <option value="capsule">Capsule / pill</option>
+        <option value="rounded">Rounded bar</option>
+        <option value="sharp">Sharp bar</option>
+      </select>
+    </div>
+    <div class="row">
+      <label>Finish</label>
+      <select id="finish">
+        <option value="glass">Glass (glossy + translucent)</option>
+        <option value="glossy">Glossy (gradient + highlight)</option>
+        <option value="flat">Flat</option>
+      </select>
+    </div>
+    <div class="duo">
+      <div class="colorrow"><label>Top</label><span class="hex" id="hex_gradTop"></span><input type="color" id="color_gradTop"></div>
+      <div class="colorrow"><label>Bottom</label><span class="hex" id="hex_gradBottom"></span><input type="color" id="color_gradBottom"></div>
+    </div>
+    <label class="toggle" style="margin-top:10px">Heat up near hit-line (cool→hot) <input type="checkbox" id="heatUp"></label>
+    <div class="row">
+      <label>Glow / bloom <span class="val" id="bloomVal"></span></label>
+      <input type="range" id="bloom" min="0" max="100" step="5">
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>Flames 🔥</h3>
+    <label class="toggle">Ignite notes at the hit-line <input type="checkbox" id="flames"></label>
+    <div class="row">
+      <label>Flame intensity <span class="val" id="flameVal"></span></label>
+      <input type="range" id="flameIntensity" min="0" max="100" step="5">
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>Hit-line laser</h3>
+    <div class="colorrow"><label>Laser color</label><span class="hex" id="hex_laser"></span><input type="color" id="color_laser"></div>
+    <div class="row">
+      <label>Laser glow <span class="val" id="laserVal"></span></label>
+      <input type="range" id="laserGlow" min="0" max="100" step="5">
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>Background</h3>
+    <div class="row">
+      <label>Style</label>
+      <select id="bgStyle">
+        <option value="bokeh">Bokeh (blurred city lights)</option>
+        <option value="nebula">Nebula glow</option>
+        <option value="solid">Solid</option>
+      </select>
+    </div>
+    <div class="duo">
+      <div class="colorrow"><label>Base</label><span class="hex" id="hex_bgBase"></span><input type="color" id="color_bgBase"></div>
+      <div class="colorrow"><label>Glow</label><span class="hex" id="hex_bgGlow"></span><input type="color" id="color_bgGlow"></div>
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>Glass panels</h3>
+    <div class="row">
+      <label>Blur <span class="val" id="blurVal"></span></label>
+      <input type="range" id="glassBlur" min="0" max="24" step="1">
+    </div>
+    <div class="row">
+      <label>Panel tint <span class="val" id="panelAlphaVal"></span></label>
+      <input type="range" id="panelAlpha" min="6" max="60" step="2">
+    </div>
+    <label class="toggle">Accent border glow <input type="checkbox" id="borderGlow"></label>
+  </div>
+
+  <div class="group">
+    <h3>Title &amp; accents</h3>
+    <label class="toggle">Neon title glow <input type="checkbox" id="neonTitle"></label>
+    <div class="duo">
+      <div class="colorrow"><label>Accent</label><span class="hex" id="hex_accent"></span><input type="color" id="color_accent"></div>
+      <div class="colorrow"><label>Accent 2</label><span class="hex" id="hex_accent2"></span><input type="color" id="color_accent2"></div>
+    </div>
+  </div>
+
+  <div class="group">
+    <h3>Keyboard</h3>
+    <div class="row">
+      <label>Keys</label>
+      <select id="keyStyle">
+        <option value="light">Light keys</option>
+        <option value="dark">Dark keys</option>
+      </select>
+    </div>
+    <label class="toggle">Active-key glow <input type="checkbox" id="activeGlow"></label>
+    <p class="note">Keyboard is always rendered flat &amp; straight-on (no angled 3D perspective) so the keys stay easy to read.</p>
+  </div>
+
+  <div class="group">
+    <h3>Master</h3>
+    <div class="row">
+      <label>🌶️ Spice level <span class="val" id="spiceVal"></span></label>
+      <input type="range" id="spice" min="0" max="100" step="5">
+    </div>
+    <details>
+      <summary>Text colors</summary>
+      <div style="margin-top:10px">
+        <div class="colorrow"><label>Text</label><span class="hex" id="hex_text"></span><input type="color" id="color_text"></div>
+        <div class="colorrow"><label>Muted</label><span class="hex" id="hex_muted"></span><input type="color" id="color_muted"></div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="right">
+  <div class="preview-wrap">
+    <div class="pv" id="pv">
+      <div class="pv-topbar">
+        <h1 class="pv-title" id="pvTitle">Piano Trainer · Local MIDI Practice</h1>
+        <div class="pv-strip">
+          <span class="pv-pill">🎹 Listening: Keystation</span>
+          <span class="pv-pill">248 notes</span>
+        </div>
+      </div>
+      <div class="pv-work">
+        <aside class="glass pv-panel" id="panelL">
+          <div class="pv-btnrow">
+            <button class="pv-btn">Load MIDI</button>
+            <button class="pv-btn">Bach</button>
+          </div>
+          <div class="pv-btnrow">
+            <button class="pv-btn primary">Play</button>
+            <button class="pv-btn">Stop</button>
+            <button class="pv-btn accent2">Reset</button>
+          </div>
+          <div class="pv-slabel">Speed<input type="range" value="70" min="25" max="125"><span class="pv-badge">70%</span></div>
+          <div class="pv-slabel">Timing<input type="range" value="120" min="50" max="250"><span class="pv-badge">125</span></div>
+          <h2>Tracks</h2>
+          <div class="pv-track-row"><span class="pv-dot" style="color:var(--pv-accent)"></span><span>Right Hand</span><small>124</small></div>
+          <div class="pv-track-row"><span class="pv-dot" style="color:var(--pv-accent2)"></span><span>Left Hand</span><small>124</small></div>
+        </aside>
+        <section class="glass pv-stage" id="panelS">
+          <div class="pv-toolbar">
+            <span>3.4s &nbsp; Next: C4</span>
+            <div class="pv-scores">
+              <div class="pv-score g">Hits<b>18</b></div>
+              <div class="pv-score b">Miss<b>2</b></div>
+              <div class="pv-score w">Wrong<b>1</b></div>
+            </div>
+          </div>
+          <canvas id="roll"></canvas>
+        </section>
+        <aside class="glass pv-panel" id="panelR">
+          <h2>Session</h2>
+          <div class="pv-meta">
+            <span>WTC I · Prelude in C</span>
+            <span>Format 1, 2 tracks</span>
+            <span>4/4 · ~72 bpm</span>
+          </div>
+          <h2>Input Log</h2>
+          <ul class="pv-events">
+            <li class="pv-ev hit"><span class="ic">✓</span>Hit C4 Perfect</li>
+            <li class="pv-ev hit"><span class="ic">✓</span>Hit E4 12 ms late</li>
+            <li class="pv-ev wrong"><span class="ic">?</span>Wrong G4</li>
+            <li class="pv-ev miss"><span class="ic">✕</span>Missed G4</li>
+            <li class="pv-ev hit"><span class="ic">✓</span>Hit C4 5 ms early</li>
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <div class="promptbar">
+    <div class="prompt-text" id="promptText"></div>
+    <div class="prompt-side">
+      <button class="copy-btn" id="copyBtn">Copy Prompt</button>
+      <button class="reset-btn" id="resetBtn">Reset to Ember Glass</button>
+      <p class="hint">Paste back into Claude to build it</p>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- Spicy presets ---------- */
+const PRESETS = {
+  "Ember Glass": {
+    gradTop:"#5ab0ff", gradBottom:"#ff4d1f", heatUp:true, noteShape:"capsule", finish:"glass", bloom:60,
+    flames:true, flameIntensity:75, laser:"#ff3b2f", laserGlow:80,
+    bgStyle:"bokeh", bgBase:"#0a1018", bgGlow:"#1f4e7a",
+    glassBlur:14, panelAlpha:28, borderGlow:true,
+    neonTitle:true, accent:"#38e1ff", accent2:"#ff5fa2",
+    keyStyle:"light", activeGlow:true, text:"#eaf2ff", muted:"#8fa6c0", spice:70
+  },
+  "Aurora": {
+    gradTop:"#7cffcb", gradBottom:"#7a5cff", heatUp:false, noteShape:"capsule", finish:"glass", bloom:55,
+    flames:false, flameIntensity:30, laser:"#6effd0", laserGlow:60,
+    bgStyle:"nebula", bgBase:"#061218", bgGlow:"#0e4a44",
+    glassBlur:16, panelAlpha:26, borderGlow:true,
+    neonTitle:true, accent:"#6effd0", accent2:"#b06bff",
+    keyStyle:"dark", activeGlow:true, text:"#eafff7", muted:"#8fb6ac", spice:45
+  },
+  "Plasma Pop": {
+    gradTop:"#00f0ff", gradBottom:"#ff00c8", heatUp:false, noteShape:"capsule", finish:"glossy", bloom:85,
+    flames:false, flameIntensity:20, laser:"#ff2bd0", laserGlow:90,
+    bgStyle:"nebula", bgBase:"#0a0512", bgGlow:"#36106a",
+    glassBlur:10, panelAlpha:22, borderGlow:true,
+    neonTitle:true, accent:"#00f0ff", accent2:"#ff00c8",
+    keyStyle:"dark", activeGlow:true, text:"#f4eaff", muted:"#a99ccd", spice:88
+  },
+  "Inferno": {
+    gradTop:"#ffd166", gradBottom:"#ff2200", heatUp:true, noteShape:"capsule", finish:"glossy", bloom:75,
+    flames:true, flameIntensity:100, laser:"#ff6a00", laserGlow:95,
+    bgStyle:"bokeh", bgBase:"#120603", bgGlow:"#5a1a04",
+    glassBlur:12, panelAlpha:26, borderGlow:true,
+    neonTitle:true, accent:"#ff9e2c", accent2:"#ff3000",
+    keyStyle:"dark", activeGlow:true, text:"#fff0e2", muted:"#c39a82", spice:100
+  },
+  "Liquid Chrome": {
+    gradTop:"#dcefff", gradBottom:"#5d7290", heatUp:false, noteShape:"rounded", finish:"glass", bloom:40,
+    flames:false, flameIntensity:15, laser:"#aee2ff", laserGlow:50,
+    bgStyle:"nebula", bgBase:"#0c0f14", bgGlow:"#1f2c3a",
+    glassBlur:18, panelAlpha:22, borderGlow:false,
+    neonTitle:false, accent:"#cfe6ff", accent2:"#7aa0c8",
+    keyStyle:"light", activeGlow:true, text:"#eef4fb", muted:"#93a3b8", spice:35
+  }
+};
+const DEFAULT_PRESET = "Ember Glass";
+const DEFAULTS = { ...PRESETS[DEFAULT_PRESET] };
+const state = { ...DEFAULTS };
+
+const SHAPE_DESC = { capsule:"capsule / pill", rounded:"rounded bars", sharp:"sharp bars" };
+const FINISH_DESC = { glass:"a glassy translucent finish with a gloss highlight", glossy:"a glossy gradient finish with a highlight stripe", flat:"a flat solid finish" };
+const BG_DESC = { bokeh:"a blurred bokeh field (soft out-of-focus city lights)", nebula:"a nebula-style radial glow", solid:"a solid color" };
+
+const $ = (id) => document.getElementById(id);
+const pv = $("pv");
+
+/* ---------- preset buttons ---------- */
+const presetsEl = $("presets");
+Object.entries(PRESETS).forEach(([name,p]) => {
+  const b = document.createElement("button");
+  b.className = "preset"; b.dataset.name = name;
+  const sw = document.createElement("span"); sw.className = "swatches";
+  [p.gradTop,p.gradBottom,p.laser,p.accent,p.bgGlow].forEach(c => { const i=document.createElement("i"); i.style.background=c; sw.appendChild(i); });
+  const label = document.createElement("span"); label.textContent = name;
+  b.append(sw,label);
+  b.addEventListener("click", () => applyPreset(name));
+  presetsEl.appendChild(b);
+});
+
+/* ---------- color pickers ---------- */
+const COLOR_KEYS = ["gradTop","gradBottom","laser","bgBase","bgGlow","accent","accent2","text","muted"];
+COLOR_KEYS.forEach(key => {
+  const input = $("color_"+key);
+  if (!input) return;
+  input.addEventListener("input", () => { state[key] = input.value; setActivePreset(null); updateAll(); });
+});
+
+/* ---------- range / select / toggle ---------- */
+const bindRange = (id,key) => $(id).addEventListener("input", () => { state[key]=Number($(id).value); setActivePreset(null); updateAll(); });
+const bindSelect = (id,key) => $(id).addEventListener("change", () => { state[key]=$(id).value; setActivePreset(null); updateAll(); });
+const bindToggle = (id,key) => $(id).addEventListener("change", () => { state[key]=$(id).checked; setActivePreset(null); updateAll(); });
+bindSelect("noteShape","noteShape"); bindSelect("finish","finish"); bindSelect("bgStyle","bgStyle"); bindSelect("keyStyle","keyStyle");
+bindRange("bloom","bloom"); bindRange("flameIntensity","flameIntensity"); bindRange("laserGlow","laserGlow");
+bindRange("glassBlur","glassBlur"); bindRange("panelAlpha","panelAlpha"); bindRange("spice","spice");
+bindToggle("heatUp","heatUp"); bindToggle("flames","flames"); bindToggle("borderGlow","borderGlow"); bindToggle("neonTitle","neonTitle"); bindToggle("activeGlow","activeGlow");
+
+/* ---------- presets ---------- */
+let activePreset = DEFAULT_PRESET;
+function applyPreset(name) { Object.assign(state, PRESETS[name]); activePreset = name; syncControls(); updateAll(); }
+function setActivePreset(name) { activePreset = name; document.querySelectorAll(".preset").forEach(b => b.classList.toggle("active", b.dataset.name===name)); }
+
+function syncControls() {
+  COLOR_KEYS.forEach(key => { const i=$("color_"+key); if(i) i.value=state[key]; const h=$("hex_"+key); if(h) h.textContent=state[key]; });
+  $("noteShape").value=state.noteShape; $("finish").value=state.finish; $("bgStyle").value=state.bgStyle; $("keyStyle").value=state.keyStyle;
+  $("bloom").value=state.bloom; $("flameIntensity").value=state.flameIntensity; $("laserGlow").value=state.laserGlow;
+  $("glassBlur").value=state.glassBlur; $("panelAlpha").value=state.panelAlpha; $("spice").value=state.spice;
+  $("heatUp").checked=state.heatUp; $("flames").checked=state.flames; $("borderGlow").checked=state.borderGlow; $("neonTitle").checked=state.neonTitle; $("activeGlow").checked=state.activeGlow;
+  document.querySelectorAll(".preset").forEach(b => b.classList.toggle("active", b.dataset.name===activePreset));
+}
+
+/* ---------- color helpers ---------- */
+function parseHex(hex){ const h=hex.replace("#",""); const n=h.length===3?h.split("").map(c=>c+c).join(""):h; return [parseInt(n.slice(0,2),16),parseInt(n.slice(2,4),16),parseInt(n.slice(4,6),16)]; }
+function rgba(hex,a){ const [r,g,b]=parseHex(hex); return `rgba(${r},${g},${b},${a})`; }
+function lerpHex(a,b,t){ const A=parseHex(a),B=parseHex(b); const m=A.map((v,i)=>Math.round(v+(B[i]-v)*t)); return `rgb(${m[0]},${m[1]},${m[2]})`; }
+
+/* ---------- CSS preview ---------- */
+function buildBg(s){
+  if (s.bgStyle==="solid") return s.bgBase;
+  if (s.bgStyle==="nebula") return `radial-gradient(60% 50% at 25% 20%, ${rgba(s.bgGlow,.55)}, transparent 70%), radial-gradient(50% 60% at 85% 80%, ${rgba(s.accent2,.20)}, transparent 70%), ${s.bgBase}`;
+  // bokeh
+  const dots=[]; const cols=[s.bgGlow,s.accent,s.accent2,"#ffffff"];
+  for(let i=0;i<14;i++){ const x=(i*53%100), y=((i*37+11)%100), r=4+(i*7%9), c=cols[i%cols.length]; dots.push(`radial-gradient(${r}% ${r}% at ${x}% ${y}%, ${rgba(c,.18)}, transparent 60%)`); }
+  return dots.join(", ") + `, ${s.bgBase}`;
+}
+function renderPreview(){
+  const s=state;
+  pv.style.background = buildBg(s);
+  pv.style.setProperty("--pv-text",s.text); pv.style.setProperty("--pv-muted",s.muted);
+  pv.style.setProperty("--pv-accent",s.accent); pv.style.setProperty("--pv-accent2",s.accent2);
+  pv.style.setProperty("--pv-glass-blur", s.glassBlur+"px");
+  pv.style.setProperty("--pv-panel-a", (s.panelAlpha/100).toFixed(2));
+  pv.style.setProperty("--pv-line", s.borderGlow ? rgba(s.accent,.30) : "rgba(255,255,255,.12)");
+  [ $("panelL"),$("panelS"),$("panelR") ].forEach(p => p.classList.toggle("bglow", s.borderGlow));
+  $("pvTitle").classList.toggle("neon", s.neonTitle);
+  // hex labels
+  COLOR_KEYS.forEach(key => { const h=$("hex_"+key); if(h) h.textContent=state[key]; });
+  // readouts
+  $("bloomVal").textContent=s.bloom; $("flameVal").textContent=s.flames? s.flameIntensity : "off";
+  $("laserVal").textContent=s.laserGlow; $("blurVal").textContent=s.glassBlur+"px";
+  $("panelAlphaVal").textContent=s.panelAlpha+"%"; $("spiceVal").textContent=s.spice<33?"mild":s.spice>75?"🔥🔥🔥":"hot";
+}
+
+/* ---------- canvas roll ---------- */
+const canvas=$("roll"), ctx=canvas.getContext("2d");
+const PMIN=48,PMAX=84,PCOUNT=PMAX-PMIN+1;
+const isBlack=p=>[1,3,6,8,10].includes(p%12);
+const NOTES=[];
+(function(){ const rh=[60,62,64,65,67,69,71,72,71,69,67,65,64,62], lh=[48,52,55,52,48,52,55,52,48,52,55,52,48,52];
+  for(let i=0;i<14;i++){ const t=i*1.05; NOTES.push({pitch:rh[i],vel:70+((i*9)%50),start:t,dur:0.85,phase:i*1.7}); NOTES.push({pitch:lh[i],vel:60+((i*7)%50),start:t,dur:0.85,phase:i*2.3}); } })();
+const SONG=15;
+// fixed bokeh circles for canvas bg
+const BOKEH=[]; for(let i=0;i<26;i++){ BOKEH.push({x:Math.random(),y:Math.random(),r:0.02+Math.random()*0.07,a:0.05+Math.random()*0.16,c:i}); }
+
+function roundPath(x,y,w,h,r){ const rr=Math.min(r,w/2,h/2); ctx.beginPath(); ctx.moveTo(x+rr,y); ctx.arcTo(x+w,y,x+w,y+h,rr); ctx.arcTo(x+w,y+h,x,y+h,rr); ctx.arcTo(x,y+h,x,y,rr); ctx.arcTo(x,y,x+w,y,rr); ctx.closePath(); }
+
+function drawFlame(cx, baseY, w, t, phase, intensity){
+  const flick=0.75+0.25*Math.sin(t*9+phase)+0.12*Math.sin(t*17+phase*2);
+  const H=(28+intensity*0.5)*flick, W=w*0.9;
+  ctx.save(); ctx.globalCompositeOperation="lighter";
+  const layers=[ ["rgba(255,80,0,0.0)","rgba(255,90,10,0.5)","rgba(255,140,30,0.0)",1.0],
+                 ["rgba(255,180,40,0.0)","rgba(255,200,70,0.65)","rgba(255,230,120,0.0)",0.6],
+                 ["rgba(255,255,210,0.0)","rgba(255,255,210,0.85)","rgba(255,255,255,0.0)",0.32] ];
+  for(const [c0,c1,c2,sf] of layers){
+    const h=H*sf, w2=W*sf;
+    const g=ctx.createLinearGradient(cx, baseY, cx, baseY-h);
+    g.addColorStop(0,c0); g.addColorStop(0.45,c1); g.addColorStop(1,c2);
+    ctx.fillStyle=g;
+    ctx.beginPath();
+    ctx.moveTo(cx-w2/2, baseY);
+    ctx.quadraticCurveTo(cx-w2*0.55, baseY-h*0.5, cx+(Math.sin(t*8+phase))*w2*0.18, baseY-h);
+    ctx.quadraticCurveTo(cx+w2*0.55, baseY-h*0.5, cx+w2/2, baseY);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+let t0=null;
+function draw(ts){
+  if(t0===null) t0=ts;
+  const t=(ts-t0)/1000;
+  const time=(t*0.55)%SONG;
+  const s=state;
+  const spiceF=0.5+ s.spice/100*1.1;
+
+  const dpr=window.devicePixelRatio||1;
+  const rect=canvas.getBoundingClientRect();
+  const W=Math.max(280,Math.floor(rect.width*dpr)), H=Math.max(280,Math.floor(rect.height*dpr));
+  if(canvas.width!==W||canvas.height!==H){ canvas.width=W; canvas.height=H; }
+
+  const kbH=Math.round(46*dpr);
+  const hitY=Math.round(H-kbH-30*dpr);
+  const pps=Math.max(72*dpr,H*0.16);
+  const laneW=W/PCOUNT;
+  const pX=p=>((p-PMIN)/PCOUNT)*W;
+
+  // bg
+  ctx.fillStyle=s.bgBase; ctx.fillRect(0,0,W,H);
+  if(s.bgStyle==="nebula"){
+    const blobs=[[0.25,0.22,s.bgGlow,0.55],[0.85,0.78,s.accent2,0.22],[0.6,0.45,s.accent,0.12]];
+    for(const [bx,by,col,al] of blobs){ const g=ctx.createRadialGradient(bx*W,by*H,0,bx*W,by*H,W*0.55); g.addColorStop(0,rgba(col,al)); g.addColorStop(1,rgba(col,0)); ctx.fillStyle=g; ctx.fillRect(0,0,W,H); }
+  } else if(s.bgStyle==="bokeh"){
+    const cols=[s.bgGlow,s.accent,s.accent2,"#ffffff"];
+    ctx.save(); ctx.globalCompositeOperation="lighter";
+    for(const b of BOKEH){ const r=b.r*W; const g=ctx.createRadialGradient(b.x*W,b.y*(H-kbH),0,b.x*W,b.y*(H-kbH),r); const c=cols[b.c%cols.length]; g.addColorStop(0,rgba(c,b.a)); g.addColorStop(1,rgba(c,0)); ctx.fillStyle=g; ctx.fillRect(b.x*W-r,b.y*(H-kbH)-r,r*2,r*2); }
+    ctx.restore();
+  }
+
+  // notes
+  for(let cyc=-1;cyc<=1;cyc++){
+    for(const n of NOTES){
+      const st=n.start+cyc*SONG;
+      const bottom=hitY-(st-time)*pps, top=hitY-(st+n.dur-time)*pps;
+      if(bottom<-60||top>H+60) continue;
+      const x=pX(n.pitch)+1, y=Math.min(top,bottom), h=Math.max(6,Math.abs(bottom-top)), w=Math.max(4,laneW-2);
+      // heat factor by proximity of note bottom to hit line
+      const dist=Math.abs(bottom-hitY);
+      const heat=s.heatUp? Math.max(0,1-dist/(pps*2.2)) : 0;
+      const topC=s.heatUp? lerpHex(s.gradTop,s.gradBottom,heat*0.6) : s.gradTop;
+      const botC=s.heatUp? lerpHex(s.gradTop,s.gradBottom,Math.min(1,0.4+heat*0.6)) : s.gradBottom;
+      const rad = s.noteShape==="capsule"? w/2 : s.noteShape==="rounded"? 6*dpr : 1.5*dpr;
+
+      ctx.save();
+      const glow=s.bloom/100*22*dpr*spiceF;
+      if(glow>0){ ctx.shadowColor=rgba(botC.startsWith("rgb")? rgbToHexLike(botC):botC, .9); ctx.shadowBlur=glow; }
+      if(s.finish==="flat"){
+        ctx.fillStyle=botC; ctx.globalAlpha=0.95;
+        roundPath(x,y,w,h,rad); ctx.fill();
+      } else {
+        const g=ctx.createLinearGradient(x,y,x,y+h);
+        g.addColorStop(0,topC); g.addColorStop(1,botC);
+        ctx.fillStyle=g; ctx.globalAlpha = s.finish==="glass"? 0.82 : 0.95;
+        roundPath(x,y,w,h,rad); ctx.fill();
+        // gloss highlight
+        ctx.shadowBlur=0; ctx.globalAlpha = s.finish==="glass"? 0.5 : 0.4;
+        const gh=ctx.createLinearGradient(x,y,x+w,y);
+        gh.addColorStop(0,"rgba(255,255,255,0.7)"); gh.addColorStop(0.4,"rgba(255,255,255,0.05)"); gh.addColorStop(1,"rgba(255,255,255,0)");
+        ctx.fillStyle=gh; roundPath(x+1,y+1,w*0.5,h-2,rad); ctx.fill();
+        if(s.finish==="glass"){ ctx.globalAlpha=0.6; ctx.lineWidth=1*dpr; ctx.strokeStyle="rgba(255,255,255,0.45)"; roundPath(x,y,w,h,rad); ctx.stroke(); }
+      }
+      ctx.restore();
+
+      // flame if igniting near hit line
+      if(s.flames && bottom>hitY-pps*0.9 && bottom<hitY+10*dpr){
+        const fi=s.flameIntensity/100* (12+ (1-Math.min(1,Math.abs(bottom-hitY)/(pps*0.9)))*70 ) * spiceF;
+        if(fi>2) drawFlame(x+w/2, Math.min(top,hitY), w*1.4, t, n.phase, fi);
+      }
+    }
+  }
+
+  // hit line laser
+  const lg=s.laserGlow/100*26*dpr*spiceF;
+  ctx.save();
+  if(lg>0){ ctx.shadowColor=s.laser; ctx.shadowBlur=lg; }
+  ctx.strokeStyle=s.laser; ctx.lineWidth=2.5*dpr;
+  ctx.beginPath(); ctx.moveTo(0,hitY); ctx.lineTo(W,hitY); ctx.stroke();
+  ctx.restore();
+  const band=ctx.createLinearGradient(0,hitY-10*dpr,0,hitY+10*dpr);
+  band.addColorStop(0,rgba(s.laser,0)); band.addColorStop(0.5,rgba(s.laser,0.22)); band.addColorStop(1,rgba(s.laser,0));
+  ctx.fillStyle=band; ctx.fillRect(0,hitY-10*dpr,W,20*dpr);
+
+  // keyboard (flat, straight-on)
+  const top=H-kbH;
+  const activeKeys=[60,64,67];
+  if(s.keyStyle==="light"){
+    ctx.fillStyle="#f3f0e8"; ctx.fillRect(0,top,W,kbH);
+    for(let p=PMIN;p<=PMAX;p++){ const x=pX(p);
+      if(activeKeys.includes(p)&&s.activeGlow){ ctx.save(); ctx.shadowColor=s.accent; ctx.shadowBlur=18*dpr*spiceF; ctx.fillStyle=rgba(s.accent,.6); ctx.fillRect(x,top,laneW,kbH); ctx.restore(); }
+      if(isBlack(p)){ ctx.fillStyle="#14171d"; ctx.fillRect(x,top,laneW*0.86,kbH*0.62); }
+      else { ctx.strokeStyle="rgba(0,0,0,0.22)"; ctx.strokeRect(x,top,laneW,kbH); }
+    }
+  } else {
+    ctx.fillStyle="#0b0d12"; ctx.fillRect(0,top,W,kbH);
+    for(let p=PMIN;p<=PMAX;p++){ const x=pX(p);
+      if(activeKeys.includes(p)&&s.activeGlow){ ctx.save(); ctx.shadowColor=s.accent; ctx.shadowBlur=20*dpr*spiceF; ctx.fillStyle=rgba(s.accent,.7); ctx.fillRect(x,top,laneW,kbH); ctx.restore(); }
+      if(isBlack(p)){ ctx.fillStyle="#000"; ctx.fillRect(x,top,laneW*0.86,kbH*0.62); }
+      else { ctx.strokeStyle=rgba(s.accent2,0.4); ctx.strokeRect(x,top,laneW,kbH); }
+    }
+  }
+
+  requestAnimationFrame(draw);
+}
+function rgbToHexLike(rgb){ const m=rgb.match(/\d+/g); if(!m) return "#ffffff"; return "#"+m.slice(0,3).map(v=>(+v).toString(16).padStart(2,"0")).join(""); }
+requestAnimationFrame(draw);
+
+/* ---------- prompt ---------- */
+const changed=k=>JSON.stringify(state[k])!==JSON.stringify(DEFAULTS[k]);
+function updatePrompt(){
+  const s=state, parts=[];
+  if(activePreset && activePreset!==DEFAULT_PRESET) parts.push(`Give the Piano Trainer player page a bold "${activePreset}" look — a spicier visual direction than the current flat theme.`);
+  else if(activePreset===DEFAULT_PRESET) parts.push(`Give the Piano Trainer player page the "Ember Glass" look — glossy gradient capsule notes that heat up and ignite at a glowing laser hit-line, over glass panels and a bokeh background (inspired by the reference render).`);
+  else parts.push(`Restyle the Piano Trainer player page with a bold, custom spicy look.`);
+
+  // Notes -> drawNotes / roundRect (app.js)
+  const noteBits=[];
+  noteBits.push(`render notes as ${SHAPE_DESC[s.noteShape]} with ${FINISH_DESC[s.finish]}`);
+  noteBits.push(`fill each note with a vertical linear-gradient from ${s.gradTop} (top) to ${s.gradBottom} (bottom) using ctx.createLinearGradient`);
+  if(s.heatUp) noteBits.push(`make notes "heat up" as they approach the hit-line — blend the gradient toward the hot bottom color based on proximity`);
+  if(s.bloom>0) noteBits.push(`add an outer ${s.bloom>66?"strong":s.bloom>33?"medium":"subtle"} glow via ctx.shadowBlur/shadowColor`);
+  parts.push(`Notes (rework drawNotes(), app.js:835-869; the corner radius is the roundRect arg at app.js:858): ${noteBits.join("; ")}.`);
+
+  // Flames
+  if(s.flames) parts.push(`Add flames 🔥: for notes whose body reaches the hit-line, draw an animated flickering flame above them (layered warm radial gradients with globalCompositeOperation="lighter"), intensity ~${s.flameIntensity}%. This is a new effect to add inside the draw loop near drawNotes()/drawHitLine() (app.js:835-883).`);
+
+  // Hit line
+  parts.push(`Hit-line: a glowing laser in ${s.laser}${s.laserGlow>0?` with a ${s.laserGlow>66?"intense":"soft"} bloom (shadowBlur ~${Math.round(s.laserGlow/100*26)}px) plus a translucent band`:" (flat)"} — update drawHitLine(), app.js:871-883.`);
+
+  // Background
+  parts.push(`Background: ${BG_DESC[s.bgStyle]} on base ${s.bgBase}${s.bgStyle!=="solid"?` with ${s.bgGlow} glow`:""} — paint it inside draw() before the notes (app.js:797-799) and mirror it on the body background in styles.css (styles.css:28-31).`);
+
+  // Glass panels
+  parts.push(`Panels: glassmorphism — semi-transparent panels (~${s.panelAlpha}% white tint) with backdrop-filter: blur(${s.glassBlur}px)${s.borderGlow?", plus an accent border-glow":""}. Update .panel/.stage in styles.css (styles.css:161-171).`);
+
+  // Title
+  if(changed("neonTitle")||changed("accent")||changed("accent2")||activePreset!==DEFAULT_PRESET){
+    parts.push(`Title: a gradient headline (${s.accent} → ${s.accent2})${s.neonTitle?" with a neon glow (drop-shadow)":""} — restyle h1/.eyebrow in styles.css (styles.css:94-110).`);
+  }
+
+  // Keyboard — always flat
+  parts.push(`Keyboard: keep it FLAT and straight-on (no angled 3D perspective) for readability — ${s.keyStyle==="light"?"light keys":"dark keys"}${s.activeGlow?", with a glow on currently-played keys":""}. Update drawKeyboard(), app.js:885-907.`);
+
+  if(s.spice>=85) parts.push(`Overall: push the intensity high — generous bloom and saturation. This should feel dramatic.`);
+  else if(s.spice<=33) parts.push(`Overall: keep it tasteful and restrained despite the effects.`);
+
+  $("promptText").textContent=parts.join("\n\n");
+}
+
+function updateAll(){ renderPreview(); updatePrompt(); }
+$("copyBtn").addEventListener("click", () => navigator.clipboard.writeText($("promptText").textContent).then(()=>{ const b=$("copyBtn"); b.textContent="Copied!"; b.classList.add("copied"); setTimeout(()=>{ b.textContent="Copy Prompt"; b.classList.remove("copied"); },1400); }));
+$("resetBtn").addEventListener("click", () => applyPreset(DEFAULT_PRESET));
+
+syncControls(); updateAll();
+</script>
+</body>
+</html>
