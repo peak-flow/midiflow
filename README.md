@@ -2,6 +2,8 @@
 
 A dependency-free, local MIDI practice app. It loads a `.mid` file, draws a piano-roll view, listens to a MIDI keyboard through Web MIDI, and scores notes against the current playhead.
 
+![MIDIFlow loaded with the bundled Bach sample](docs/midiflow-screenshot.jpg)
+
 ## Run
 
 ```sh
